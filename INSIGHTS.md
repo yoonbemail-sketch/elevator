@@ -168,31 +168,10 @@ Use it to practice **lever separation, fair A/B, and regime diagnostics**. For r
 
 ---
 
-## Interview questions
-
-Short answer spines for OA / analytics interviews.
-
-1. **Why split objectives (avg wait / max wait / empty travel) instead of one score?**  
-   No single optimum — Lobby wins evening wait, Stay wins empty travel, morning flips to shaft coverage (Optimized, then Spread). Rank-by exposes tradeoffs per regime instead of hiding them in a weighted mash.
-
-2. **Why did Mid mean wait get worse under reassign?**  
-   Myopic idle steal: empty mid cars grab calls that ascending cars would have served en route. Evening N=100: Mid avgWait 4.17 → **5.02** ([COMPARE](benchmarks/COMPARE.md)). Stay’s max wait improved (orphan fix).
-
-3. **If IdleFrac is very low, should we keep tuning parking?**  
-   No. High-arrival Batch at IdleFrac **5%** collapses Stay−best gap to **0.90** — parking barely moves the needle. Next lever is **zoning** (documented, not coded).
-
-4. **What would you calibrate first with real building data?**  
-   Time-of-day OD and arrival intensity, then dwell and capacity utilization. Freeze those into the Environment, keep the same seeded Batch / Compare frame for policy A/B.
-
-5. **How would you use this at work?**  
-   As an experiment harness for “which idle-placement policy under which traffic?” — not as proof to swap a vendor controller without calibration and field metrics.
-
----
-
 ## Scope freeze
 
 | In | Out (on purpose) |
 | --- | --- |
 | Tree above + Batch A/B + regime sensitivity + Copy debug | idle-steal tuning, zoning code, office OD, energy, MDP lobby count |
 
-Further work only if a portfolio narrative needs it — not for local score chasing.
+Further work only if a new question needs it, not to gain a few more points on the score.

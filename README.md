@@ -85,7 +85,7 @@ Use a low value for “mostly go downstairs / come home”; raise it to stress m
 
 ## Insights (summary)
 
-Canonical wrap-up: **[INSIGHTS.md](INSIGHTS.md)** · **[한국어](INSIGHTS.ko.md)** — takeaways, limitations, interview Q&A, Batch A/B, scope freeze.
+Canonical wrap-up: **[INSIGHTS.md](INSIGHTS.md)** · **[한국어](INSIGHTS.ko.md)** — takeaways, limitations, Batch A/B, scope freeze.
 
 Regime evidence (evening / morning / midday / saturated): **[benchmarks/REGIME.md](benchmarks/REGIME.md)** — `npm run batch:morning` · `npm run batch:midday` · `npm run batch:higharrival`.
 
