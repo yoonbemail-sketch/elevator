@@ -168,31 +168,10 @@ Evening에서 지는 이유: p-median은 **다음 한 번의** 호출까지 거�
 
 ---
 
-## Interview questions (면접 Q)
-
-OA / 분석 면접용 짧은 답변 골격.
-
-1. **왜 avg wait / max wait / empty travel를 나누나?**  
-   단일 최적 없음 — evening 대기는 Lobby, 공차는 Stay, morning은 축 커버(Optimized, 다음 Spread). Rank-by로 레짐별 tradeoff를 드러낸다.
-
-2. **reassign에서 Mid 평균 대기가 나빠진 이유?**  
-   근시안 idle steal: 빈 중간층 차가 상행 차가 en-route로 처리할 콜을 가로챔. Evening N=100: Mid 4.17 → **5.02** ([COMPARE](benchmarks/COMPARE.md)). Stay max는 고아 콜 해소로 개선.
-
-3. **IdleFrac가 아주 낮을 때 파킹을 더 튜닝할까?**  
-   No. IdleFrac **5%** high-arrival Batch에서 Stay−best 격차는 **0.90** — 파킹은 거의 안 움직인다. 다음 레버는 **zoning**(문서만, 미구현).
-
-4. **실제 빌딩 데이터가 있으면 뭘 먼저 맞출까?**  
-   TOD별 OD·arrival intensity, 그다음 dwell·capacity utilization. Environment에 고정한 뒤 같은 seeded Batch / Compare로 정책 A/B.
-
-5. **실무에서 이 시뮬을 어떻게 쓰나?**  
-   “어떤 트래픽에서 어떤 idle-placement?”를 실험하는 하네스. 캘리브레이션·현장 지표 없이 벤더 컨트롤러를 바꾸라는 증거가 아니다.
-
----
-
 ## 스코프 동결
 
 | In | Out (의도적) |
 | --- | --- |
 | 위 트리 + Batch A/B + 레짐 민감도 + Copy debug | idle-steal 튜닝, zoning 코드, office OD, 에너지, MDP 로비 대수 |
 
-포트폴리오 내러티브에 필요할 때만 이어서 — 로컬 점수 쫓기용은 아님.
+새로운 질문이 생길 때만 이어 간다. 점수를 조금 더 올리려는 작업은 하지 않는다.
