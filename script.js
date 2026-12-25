@@ -722,6 +722,7 @@ function resetRuntimeState() {
 
 function initBuildingDOM() {
     buildingEl.style.setProperty('--shaft-count', elevatorCount);
+    buildingEl.style.setProperty('--floor-count', String(floors));
     buildingEl.innerHTML = '';
 
     const alightedH = document.createElement('div');
