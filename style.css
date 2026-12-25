@@ -770,7 +770,7 @@ body {
 }
 
 .panel-hint {
-    margin: -0.35rem 0 0;
+    margin: 0.2rem 0 0;
 }
 
 .field {
@@ -1222,6 +1222,16 @@ html[data-mode="advanced"] .mode-toggle {
 
 html[data-mode="simple"] .metrics {
     grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+/* The advanced controls are tall. Keep the building its own height instead of stretching to match them. */
+html[data-mode="advanced"] .building-shell {
+    flex: 0 0 auto;
+    min-height: 0;
+}
+
+html[data-mode="advanced"] .shaft-cell {
+    min-height: clamp(30px, calc(480px / var(--floor-count, 20)), 48px);
 }
 
 html[data-mode="simple"] .regime-preset {
