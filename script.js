@@ -84,7 +84,7 @@ const STRATEGY_SIMPLE_DESC = {
  * Source: benchmarks/weekday-n100/summary.json (npm run weekday).
  */
 const SIMPLE_ANSWERS = {
-    morning: { kicker: 'Morning, 6 to 10 · most people are heading out', cover: 5.31, lobby: 13.22, stay: 11.45 },
+    morning: { kicker: 'Morning, 6 to 10 · most people are heading out', cover: 5.31, lobby: 13.22, stay: 11.455 },
     midday: { kicker: 'Daytime, 10 to 4 · people come and go', cover: 3.62, lobby: 8.81, stay: 6.48 },
     evening: { kicker: 'Evening, 4 to 7:15 · about half are coming home, most others are going out', cover: 5.20, lobby: 7.00, stay: 7.03 },
 };
@@ -285,7 +285,8 @@ function currentPeriod() {
  * A free car goes to the nearest floor of the set that no other free car holds or is heading to.
  */
 function coverParkingFloor(elev) {
-    const spots = (bestFloors('allday', elevatorCount) || elevators.map(e => e.homeFloor)).slice();
+    const planned = dayPlan && dayPlan(tickCount).spots; // experiments can set their own spots
+    const spots = (planned || bestFloors('allday', elevatorCount) || elevators.map(e => e.homeFloor)).slice();
     for (const other of elevators) {
         if (other === elev || (other.state !== 'IDLE' && other.state !== 'PARKING')) continue;
         const held = other.state === 'PARKING' ? other.parkingTarget : other.floor;

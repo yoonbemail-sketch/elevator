@@ -86,6 +86,10 @@ export const RULES = {
     demand: { label: 'Follow recent calls', strategy: 'demand' },
     cover: { label: 'One at the lobby, the rest spread out', strategy: 'cover' },
     coverThenLobby: { label: 'The same, but all to the lobby from 16:00', strategy: 'cover', plan: m => ({ strategy: m >= 16 * 60 ? 'lobby' : 'cover' }) },
+    coverByClock: {
+        label: 'The same, but none at the lobby before 10:00 and two from 16:00', strategy: 'cover',
+        plan: m => ({ strategy: 'cover', spots: m < 10 * 60 ? [2, 7, 12, 17] : m < 16 * 60 ? [1, 6, 11, 17] : [1, 1, 8, 16] }), // 20 floors, 4 elevators
+    },
     optimizedAllDay: { label: 'Re-park at every change, one table all day', strategy: 'optimized', plan: () => ({ period: 'allday' }) },
     optimized: { label: 'Re-park at every change, table by time of day', strategy: 'optimized', plan: m => ({ period: periodAt(m) }) },
 };

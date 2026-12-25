@@ -7,8 +7,17 @@
 1. **One at the lobby, the rest spread out, is the best value.** The average wait is 4.3 seconds, against 8.6 with all of them at the lobby (−50%, ±0.5 points) and 7.9 if they stay where they stopped (−45%). It was better than both on all 100 simulated days.
 2. **It costs no extra travel compared with the lobby rule** (−5%), but 24% more than leaving elevators where they stop.
 3. **Moving elevators at every change is faster but expensive.** It saves one more second and adds 40% more travel.
-4. **One setting works all day.** With 20 floors and 4 elevators, floors 1, 6, 11 and 17 are the best spots whenever at least 14% of trips start at the lobby. Sending all of them to the lobby from 4 pm on makes the day worse: 5.0 seconds instead of 4.3.
+4. **The passengers change through the day, and the rule stays the same.** In the morning 20% of trips start at the lobby, in the daytime 40%, in the evening 53% and late in the evening 71%. In all four, and on all 100 days, this one fixed rule had a shorter average wait than the other two.
 5. **Lobby riders pay a little.** They wait 3.0 seconds instead of 0.7. Riders upstairs wait 5.3 instead of 14.6.
+
+| Time of day | Trips from the lobby | Where they stopped | All at the lobby | One at the lobby |
+| --- | ---: | ---: | ---: | ---: |
+| Morning, 6–10 | 20% | 11.5 s | 13.2 s | **5.3 s** |
+| Daytime, 10–16 | 40% | 6.5 s | 8.8 s | **3.6 s** |
+| Evening, 16–19:15 | 53% | 7.0 s | 7.0 s | **5.2 s** |
+| Late evening, 19:15–24 | 71% | 7.8 s | 3.8 s | **2.4 s** |
+
+As a check, I also changed the number of elevators at the lobby by the clock: none before 10:00, one until 16:00 and two after that. It saves only 0.25 seconds more (±0.03), so the fixed rule loses little.
 
 Full numbers: [`benchmarks/weekday-n100/summary.json`](benchmarks/weekday-n100/summary.json)
 
@@ -34,7 +43,7 @@ Change in the average wait and in floors travelled, against sending all elevator
 | **82% of trips start at the lobby** | **+64%** | −21% |
 
 - **Too busy.** When elevators are rarely idle, it hardly matters where they wait.
-- **Almost everyone comes in at the lobby.** Above about 70%, sending all of them down is better. Over a whole day in an apartment building this should not happen, because people who go out also come back.
+- **Almost everyone comes in at the lobby.** Above about 70% of a whole day's trips, sending all of them down is better. In an apartment building this is unlikely, because people who go out also come back. Late in the evening the share is 71%, but there are only about 60 trips an hour, so one elevator at the lobby is enough.
 
 ## What changed since the first version
 
@@ -67,7 +76,7 @@ It can run as an integer program in Gurobi or as an exact dynamic program that n
 
 Two rules use the result:
 
-- **Cover** uses one set of spots all day, one per elevator. A free elevator goes to the nearest spot that no other free elevator holds.
+- **Cover** uses one set of spots all day, one per elevator. For 20 floors and 4 elevators they are 1, 6, 11 and 17. In the model these are the best floors whenever at least 14% of trips start at the lobby. In the simulation, moving each by a floor or so changes the wait very little. A free elevator goes to the nearest spot that no other free elevator holds.
 - **Optimized** solves for the number of elevators that are free right now, and moves them again each time one becomes busy or free. That is where the extra travel comes from.
 
 ## Limits

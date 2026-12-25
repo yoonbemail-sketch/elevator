@@ -13,6 +13,8 @@ On 100 simulated weekdays with measured traffic, that cut the average wait in ha
 
 20 floors, 4 elevators, 760 residents, about 2,500 trips a day. All rules get the same trips.
 
+The passengers change through the day: 20% of trips start at the lobby in the morning, 53% in the evening and 71% late in the evening. The recommended rule stays the same, and it had a shorter average wait than the first two rules in every one of those periods.
+
 [Live demo](https://yoonlee.dev/elevator/index.html) · [Write-up](https://yoonlee.dev/blog/elevator-parking-simulator) · [Notes](INSIGHTS.md) · [한국어 노트](INSIGHTS.ko.md)
 
 ## Run it

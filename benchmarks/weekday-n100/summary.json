@@ -391,6 +391,59 @@
         3.73
       ]
     },
+    "coverByClock": {
+      "label": "The same, but none at the lobby before 10:00 and two from 16:00",
+      "waitSeconds": 4.07,
+      "waitVsLobby": {
+        "percent": -52.7,
+        "ci95": 0.5
+      },
+      "waitVsStay": {
+        "percent": -48.3,
+        "ci95": 0.6
+      },
+      "lobbyRiderWait": 2.25,
+      "upstairsRiderWait": 5.45,
+      "p90Seconds": 10.4,
+      "shareOver30s": 0.0175,
+      "floorsTravelled": 36563,
+      "travelVsLobby": {
+        "percent": -3.9,
+        "ci95": 0.2
+      },
+      "travelVsStay": {
+        "percent": 26,
+        "ci95": 0.2
+      },
+      "emptyFloors": 14245,
+      "daysBetterThanLobby": 100,
+      "waitByPeriod": {
+        "morning": 4.92,
+        "midday": 3.62,
+        "evening": 5.08,
+        "late": 1.39
+      },
+      "waitByHour": [
+        1.27,
+        5.46,
+        5.72,
+        3.82,
+        3.42,
+        3.29,
+        3.18,
+        3.19,
+        3.87,
+        4.36,
+        4.68,
+        5.92,
+        4.6,
+        2.69,
+        1.56,
+        1.66,
+        0.82,
+        0.65
+      ]
+    },
     "optimizedAllDay": {
       "label": "Re-park at every change, one table all day",
       "waitSeconds": 3.47,
