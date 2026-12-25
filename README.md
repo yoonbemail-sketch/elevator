@@ -1,20 +1,20 @@
 # Where should idle elevators wait?
 
-**With two elevators, keep one at the lobby and the other at the middle floor.** This is a common rule. I tested it against every possible pair of waiting floors in five simulated buildings, and the best pair was less than 0.1 seconds better.
+**With two elevators, keep one at the lobby and the other at the middle floor.** This is a common rule. I tested it against every possible pair of waiting floors in the same 10-floor building, used as apartments, an office and a department store. No other pair was more than 0.1 seconds better.
 
-Average wait in seconds, 100 simulated weekdays:
+Average wait in seconds, 100 simulated days:
 
-| Floors | Both at lobby | Simple rule | Best pair | Optimization model |
-| --- | ---: | ---: | ---: | ---: |
-| 10 | 4.7 | **2.5** | 2.5 | 2.5 |
-| 12 | 5.8 | **3.5** | 3.4 | 3.4 |
-| 15 | 7.6 | **5.2** | 5.1 | 5.1 |
-| 20 | 11.1 | **8.5** | 8.5 | 8.6 |
-| 30 | 10.8 | **8.4** | 8.4 | 8.7 |
+| 10 floors | Trips from the lobby | Both at lobby | Simple rule | Best pair | Passengers |
+| --- | ---: | ---: | ---: | ---: | --- |
+| Apartments | 43% | 5.2 | **3.5** | 3.5 | Measured in four buildings |
+| Office | 49% | 5.1 | **4.2** | 4.2 | Counted in one building |
+| Department store | 33% | 7.1 | **5.5** | 5.5 | **My assumption** |
+
+The result is the same in apartment buildings of 10 to 30 floors.
 
 **Why it works:** the lobby has the most calls, and the middle floor is closest to all the others. A higher floor looks better while both elevators are in place, but it is too far from the lobby when the other one is busy.
 
-The elevators also travel 3–4% less than with both at the lobby. The rule stops working when about 70% of a day's trips start at the lobby. In four measured buildings it was 43%.
+**When it breaks:** when more than about two thirds of a day's trips start at the lobby. People who ride up usually ride down again, so that only happens if they leave another way, such as by escalator in a store. Office mornings are also over that line, but the rest of the day makes up for it.
 
 [Live demo](https://yoonlee.dev/elevator/index.html) · [Report](https://yoonlee.dev/blog/elevator-parking-simulator) · [Notes](INSIGHTS.md) · [한국어 노트](INSIGHTS.ko.md)
 
@@ -22,7 +22,7 @@ The elevators also travel 3–4% less than with both at the lobby. The rule stop
 
 Open `index.html` in a browser. There is nothing to build or install.
 
-- **Simple view** opens on a 20-floor building with two elevators. Pick a time of day and where they wait.
+- **Simple view** opens on a 10-floor building with two elevators. Pick a building type, a time of day and where the elevators wait.
 - **Advanced mode** (`index.html?mode=advanced`) adds building settings, call assignment, a side-by-side comparison and a batch of up to 200 runs.
 
 ## Reproduce the results
@@ -30,10 +30,11 @@ Open `index.html` in a browser. There is nothing to build or install.
 Needs Node 18 or newer. Python 3.9 or newer only for the model's floors.
 
 ```bash
-npm run placements    # every pair of floors, five buildings  -> benchmarks/placements/   (about 10 minutes)
+npm run buildings     # apartments, an office and a store     -> benchmarks/buildings/    (about 4 minutes)
+npm run placements    # apartments of 10 to 30 floors         -> benchmarks/placements/   (about 10 minutes)
 npm run why           # why the rule works, by hand and simulated -> benchmarks/placements/
-npm run weekday       # 100 weekdays, 2 and 4 elevators       -> benchmarks/two-elevators/, four-elevators/
-npm run sensitivity   # 16 changes to the building            -> benchmarks/sensitivity/
+npm run weekday       # apartments, 2 and 4 elevators           -> benchmarks/two-elevators/, four-elevators/
+npm run sensitivity   # 16 changes to the apartments           -> benchmarks/sensitivity/
 npm run model         # the optimization model's floors       -> data/optimized-parking.json
 npm run chart         # the chart in the report               -> charts/
 ```
@@ -53,13 +54,13 @@ npm run chart         # the chart in the report               -> charts/
 ## How the simulator works
 
 - One step is one floor of travel, about 1.6 seconds. A stop costs 5 steps, about 8 seconds.
-- **Riders** are measured: how many people ride, and where they start, for every 15 minutes of a weekday in four apartment buildings. Source and columns are in [data/README.md](data/README.md).
+- **Riders** in the apartments and the office come from published counts: how many people ride, and where they start, for every 15 minutes of a day. The store is an assumption. Sources and columns are in [data/README.md](data/README.md).
 - Elevators finish one direction before turning around, and pick up people going the same way.
 - A call goes to the elevator with the lowest cost: distance, plus penalties for load, direction and work in hand. It keeps the call, or with **Reassign** the choice is made again at every step.
 
 ## Limits
 
-This is a simulation, not a real building. The riders are an average of four buildings, none of them in Canada. Travel and stop times are assumptions, and real controllers assign calls in smarter ways. Use it to compare rules, not to predict seconds.
+This is a simulation, not a real building. The apartment riders are an average of four buildings, none of them in Canada, and the office is one building on one day. I found no published count for a store, so its shoppers are an assumption. Travel and stop times are assumptions too, and real controllers assign calls in smarter ways. Use it to compare rules, not to predict seconds.
 
 ## Credits
 

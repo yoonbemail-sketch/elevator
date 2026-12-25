@@ -16,9 +16,12 @@ const STRATEGY_LABELS = {
 };
 
 /**
- * Where trips start, by time of day. Averages of four apartment buildings measured by
- * M.-L. Siikonen (KONE), "Traffic Patterns in Hotels and Residential Buildings" (2013),
- * Appendix 1, weighted by how busy each 15 minutes is. See data/traffic-profile.csv.
+ * Where trips start, by building and time of day, weighted by how busy each 15 minutes is.
+ *   apartments  averages of four buildings measured by M.-L. Siikonen (KONE), "Traffic Patterns in
+ *               Hotels and Residential Buildings" (2013), Appendix 1. See data/traffic-profile.csv.
+ *   office      one building surveyed by R. Peters and E. Evans, "Measuring and Simulating Elevator
+ *               Passengers in Existing Buildings" (2008), read off its chart. See data/office-traffic.csv.
+ *   store       an assumption: no published count was found. See STORE in tools/weekday.mjs.
  *   lobby      share of all trips that start at the lobby
  *   interfloor share of the trips that start upstairs and end on another upper floor
  */
@@ -27,14 +30,20 @@ const TRAFFIC_MIX = {
     midday: { lobby: 0.40, interfloor: 0.18 },  // 10:00-16:00
     evening: { lobby: 0.53, interfloor: 0.15 }, // 16:00-19:15
     late: { lobby: 0.71, interfloor: 0.10 },    // 19:15-24:00
+    'office-morning': { lobby: 0.85, interfloor: 0.19 }, // 7:00-10:00
+    'office-lunch': { lobby: 0.47, interfloor: 0.02 },   // 12:00-14:00
+    'office-evening': { lobby: 0.11, interfloor: 0.07 }, // 17:00-19:00
+    'store-opening': { lobby: 0.49, interfloor: 0.64 },   // 10:00-12:00
+    'store-afternoon': { lobby: 0.34, interfloor: 0.51 }, // 12:00-18:00
+    'store-closing': { lobby: 0.23, interfloor: 0.43 },   // 18:00-21:00
 };
 
-/** One step = one floor of travel. 20 floors at about 1.9 m/s is roughly 1.6 seconds a floor. */
+/** One step = one floor of travel. At about 1.9 m/s that is roughly 1.6 seconds a floor. */
 const STEP_SECONDS = 1.6;
 
 /**
- * Environment presets. Arrival rates are the measured average for a building with 300 residents
- * and two elevators, except "higharrival", which is a stress test.
+ * Environment presets. Arrival rates are the average of each period in a building with two elevators and
+ * about 1,000 trips a day (300 residents, or 170 people at work), except "higharrival", a stress test.
  */
 const REGIME_PRESETS = {
     evening: {
@@ -55,18 +64,31 @@ const REGIME_PRESETS = {
         targetPassengers: 40,
         interfloorRate: TRAFFIC_MIX.midday.interfloor,
     },
+    ...Object.fromEntries(Object.entries({
+        'office-morning': 0.03, 'office-lunch': 0.06, 'office-evening': 0.035,
+        'store-opening': 0.02, 'store-afternoon': 0.055, 'store-closing': 0.025,
+    }).map(([id, rate]) => [id, {
+        peakMode: id, arrivalRate: rate, targetPassengers: 40, interfloorRate: TRAFFIC_MIX[id].interfloor,
+    }])),
+    // Keeps the building and time of day that are already chosen.
     higharrival: {
-        peakMode: 'evening',
         arrivalRate: 0.90,
         targetPassengers: 200,
-        interfloorRate: TRAFFIC_MIX.evening.interfloor,
     },
 };
 
 /* ---------- Simple view (default) vs advanced lab ---------- */
 
 const UI_MODE_KEY = 'elevator.uiMode';
-const SIMPLE_PRESETS = ['morning', 'midday', 'evening'];
+
+/** The three buildings of the report. `day` is the average wait over a whole day, in seconds. */
+const BUILDING_TYPES = {
+    apartment: { name: 'apartment building', presets: ['morning', 'midday', 'evening'], day: [3.51, 5.17], note: 'Where trips start was measured in four apartment buildings (Siikonen, 2013).' },
+    office: { name: 'office building', presets: ['office-morning', 'office-lunch', 'office-evening'], day: [4.16, 5.13], note: 'Where trips start was counted in one office building (Peters and Evans, 2008).' },
+    store: { name: 'department store', presets: ['store-opening', 'store-afternoon', 'store-closing'], day: [5.49, 7.09], note: 'Where trips start is an assumption. I found no published count for a store.' },
+};
+const SIMPLE_PRESETS = Object.values(BUILDING_TYPES).flatMap(b => b.presets);
+const buildingType = () => Object.keys(BUILDING_TYPES).find(id => BUILDING_TYPES[id].presets.includes(peakMode)) || 'apartment';
 
 /** Plain-language strategy descriptions shown under the picker in simple view */
 const STRATEGY_SIMPLE_DESC = {
@@ -76,20 +98,26 @@ const STRATEGY_SIMPLE_DESC = {
     spread: 'Each elevator has its own home floor, spaced evenly up the building.',
     cover: 'One waits at the lobby and the other halfway up. A free elevator goes to the nearest of these floors that isn’t taken.',
     demand: 'Free elevators head toward floors where people called recently.',
-    optimized: 'A math model moves the free elevators every time one becomes busy or free. The shortest waits, but the elevators travel much further.',
+    optimized: 'A math model moves the free elevators every time one becomes busy or free. Short waits, but the elevators travel much further.',
 };
 
 /**
- * Answer card numbers, in seconds: 100 simulated weekdays, 20 floors, 2 elevators, 300 residents.
- * Source: benchmarks/two-elevators/summary.json (npm run weekday).
+ * Answer card numbers, in seconds: 100 simulated days, 10 floors, 2 elevators, about 1,000 trips a day.
+ * Source: benchmarks/buildings/periods.csv (npm run buildings).
  */
 const SIMPLE_ANSWERS = {
-    morning: { kicker: 'Morning, 6 to 10 · most people are heading out', cover: 10.38, lobby: 15.00, stay: 13.81 },
-    midday: { kicker: 'Daytime, 10 to 4 · people come and go', cover: 7.94, lobby: 11.14, stay: 10.52 },
-    evening: { kicker: 'Evening, 4 to 7:15 · about half are coming home, most others are going out', cover: 9.44, lobby: 10.67, stay: 11.90 },
+    morning: { kicker: 'Morning, 6 to 10 · most people are heading out', cover: 4.28, lobby: 7.04, stay: 6.34 },
+    midday: { kicker: 'Daytime, 10 to 4 · people come and go', cover: 3.29, lobby: 5.29, stay: 4.72 },
+    evening: { kicker: 'Evening, 4 to 7:15 · about half are coming home, most others are going out', cover: 3.92, lobby: 4.79, stay: 5.25 },
+    'office-morning': { kicker: 'Office morning, 7 to 10 · most people are arriving', cover: 3.51, lobby: 2.34, stay: 6.63 },
+    'office-lunch': { kicker: 'Office lunch, 12 to 2 · people go out and come back', cover: 5.18, lobby: 5.94, stay: 6.13 },
+    'office-evening': { kicker: 'Office evening, 5 to 7 · most people are leaving', cover: 5.43, lobby: 8.16, stay: 7.55 },
+    'store-opening': { kicker: 'Store opening, 10 to noon · about half are coming in', cover: 2.76, lobby: 4.44, stay: 4.82 },
+    'store-afternoon': { kicker: 'Store afternoon, 12 to 6 · shoppers move between floors', cover: 6.01, lobby: 7.37, stay: 6.91 },
+    'store-closing': { kicker: 'Store closing, 6 to 9 · more people leave than come in', cover: 4.37, lobby: 7.01, stay: 5.69 },
 };
 
-let floors = 20;
+let floors = 10;
 let elevatorCount = 2;
 let capacity = 8;
 let arrivalRate = 0.025;
@@ -973,10 +1001,10 @@ function detectRegimePreset() {
     const floorPct = Math.round(interfloorRate * 100);
     for (const [id, p] of Object.entries(REGIME_PRESETS)) {
         if (
-            peakMode === p.peakMode &&
+            peakMode === (p.peakMode ?? peakMode) &&
             arr === +(p.arrivalRate * 100).toFixed(1) &&
             targetPassengers === p.targetPassengers &&
-            floorPct === Math.round(p.interfloorRate * 100)
+            floorPct === Math.round((p.interfloorRate ?? TRAFFIC_MIX[peakMode].interfloor) * 100)
         ) {
             return id;
         }
@@ -1006,6 +1034,12 @@ function updateRegimePresetButtons() {
     const active = detectRegimePreset();
     document.querySelectorAll('.regime-preset').forEach(btn => {
         btn.classList.toggle('is-active', btn.dataset.preset === active);
+        if (btn.dataset.building) btn.hidden = btn.dataset.building !== buildingType();
+    });
+    document.querySelectorAll('.building-type').forEach(btn => {
+        const on = btn.dataset.type === buildingType();
+        btn.classList.toggle('is-active', on);
+        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
 }
 
@@ -1013,10 +1047,10 @@ function applyRegimePreset(id, { rebuild = true } = {}) {
     const preset = REGIME_PRESETS[id];
     if (!preset) return;
     stopSim();
-    peakMode = preset.peakMode;
+    peakMode = preset.peakMode ?? peakMode;
     arrivalRate = preset.arrivalRate;
     targetPassengers = preset.targetPassengers;
-    interfloorRate = preset.interfloorRate;
+    interfloorRate = preset.interfloorRate ?? TRAFFIC_MIX[peakMode].interfloor;
     const peakEl = document.getElementById('peak-select');
     const arrEl = document.getElementById('arrival-range');
     const tgtEl = document.getElementById('target-range');
@@ -1297,8 +1331,8 @@ function refreshSimpleCopy() {
     if (lede) {
         if (lede.dataset.adv == null) lede.dataset.adv = lede.textContent;
         lede.textContent = isSimpleMode()
-            ? `A ${floors}-floor apartment building with ${elevatorCount} elevator${elevatorCount === 1 ? '' : 's'}. ` +
-              'Pick a time of day and where free elevators should wait, then press Start.'
+            ? `A ${floors}-floor ${BUILDING_TYPES[buildingType()].name} with ${elevatorCount} elevator${elevatorCount === 1 ? '' : 's'}. ` +
+              'Pick a building, a time of day and where free elevators should wait, then press Start.'
             : lede.dataset.adv;
     }
 
@@ -1306,22 +1340,26 @@ function refreshSimpleCopy() {
     if (desc) desc.textContent = STRATEGY_SIMPLE_DESC[parkingStrategy] || '';
 
     const a = SIMPLE_ANSWERS[peakMode] || SIMPLE_ANSWERS.morning;
+    const [rule, lobby] = BUILDING_TYPES[buildingType()].day;
     const pct = Math.round((1 - a.cover / a.lobby) * 100);
     const set = (id, text) => {
         const el = document.getElementById(id);
         if (el) el.textContent = text;
     };
     set('answer-kicker', a.kicker);
-    set('answer-headline', `One at the lobby, one in the middle: ${pct}% less waiting than with both at the lobby.`);
+    set('answer-headline', pct > 0
+        ? `One at the lobby, one in the middle: ${pct}% less waiting than with both at the lobby.`
+        : `The exception: while people arrive for work, both at the lobby is better by ${(a.cover - a.lobby).toFixed(1)} s.`);
     set(
         'answer-detail',
-        `${a.cover.toFixed(1)} s on average, against ${a.lobby.toFixed(1)} s with both at the lobby and ` +
+        `${pct > 0 ? '' : 'One at the lobby and one in the middle: '}${a.cover.toFixed(1)} s on average, against ${a.lobby.toFixed(1)} s with both at the lobby and ` +
         `${a.stay.toFixed(1)} s if they stay where they stopped. ` +
-        'Over the whole day it is 8.5 s against 11.1 s. ' +
-        '100 simulated weekdays, 20 floors, 2 elevators.'
+        `Over the whole day it is ${rule.toFixed(1)} s against ${lobby.toFixed(1)} s. ` +
+        '100 simulated days, 10 floors, 2 elevators.'
     );
     const tryBtn = document.getElementById('btn-answer-try');
     if (tryBtn) tryBtn.dataset.strategy = 'cover';
+    set('traffic-note', BUILDING_TYPES[buildingType()].note);
 }
 
 function applyUiMode(mode, { persist = true } = {}) {
@@ -1333,7 +1371,7 @@ function applyUiMode(mode, { persist = true } = {}) {
     const btn = document.getElementById('btn-mode');
     if (btn) btn.setAttribute('aria-pressed', uiMode === 'advanced' ? 'true' : 'false');
 
-    // Simple view only offers three times of day; snap other regimes to the matching one.
+    // Simple view only offers the presets of each building; snap other regimes to the matching one.
     if (isSimpleMode() && !SIMPLE_PRESETS.includes(detectRegimePreset())) {
         applyRegimePreset(SIMPLE_PRESETS.includes(peakMode) ? peakMode : 'morning');
     }
@@ -2072,6 +2110,10 @@ document.getElementById('btn-answer-try')?.addEventListener('click', (e) => {
 
 document.getElementById('peak-select').addEventListener('change', () => {
     peakMode = document.getElementById('peak-select').value;
+});
+
+document.querySelectorAll('.building-type').forEach(btn => {
+    btn.addEventListener('click', () => applyRegimePreset(BUILDING_TYPES[btn.dataset.type].presets[0]));
 });
 
 document.getElementById('seed-input').addEventListener('change', () => {

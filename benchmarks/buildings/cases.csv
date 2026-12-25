@@ -1,0 +1,27 @@
+case,trips_a_day,from_lobby_pct,between_floors_pct,stay_wait,lobby_wait,rule_wait,rule_vs_lobby_pct,ci95,rule_travel_vs_lobby_pct
+"Apartments: 10 floors, 300 residents",996,44,7,5.27,5.08,3.52,-31,1.1,-5
+Apartments: half as busy,495,44,7,4.73,4.66,2.52,-46,1.7,-3
+Apartments: twice as busy,1991,43,7,6.90,6.67,5.77,-13,1.1,-6
+"Office: 10 floors, 170 people",1006,48,3,6.02,5.22,4.22,-19,1.7,-4
+Office: half as busy,503,48,3,5.33,4.52,2.82,-38,1.4,-2
+Office: twice as busy,2007,49,3,8.20,7.55,7.22,-4,1.6,-5
+Office: 6 floors,1006,48,3,3.66,3.11,2.46,-21,1.6,-2
+Office: 15 floors,1007,48,3,9.25,8.08,6.80,-16,1.4,-5
+Office: 20% of trips between floors,1007,40,20,6.20,5.91,4.49,-24,1.3,-9
+"Office: the second surveyed building, where many take the stairs",1005,47,0,7.51,6.49,5.76,-11,1.9,-2
+Office: people arrive in groups of 1 to 4,1007,48,3,5.05,4.69,2.89,-38,2.2,-13
+"Office: 4 elevators, 20 floors, 600 people",3514,49,3,11.77,10.68,8.98,-16,1.2,-9
+"Store: 10 floors, 1,000 trips",1005,33,34,6.58,7.12,5.47,-23,1.1,-12
+Store: half as busy,499,33,33,4.81,5.75,3.33,-42,1.3,-14
+Store: twice as busy,2004,33,33,11.58,11.69,10.96,-6,1.3,-9
+Store: 6 floors,1005,33,34,3.78,4.21,3.11,-26,1.4,-14
+Store: 15 floors,1005,33,34,10.56,11.12,8.98,-19,1.7,-11
+Store: everyone visits 1 floor,1001,50,0,5.98,5.66,4.81,-15,1.2,-5
+Store: everyone visits 4 floors,1001,20,60,6.65,8.06,5.98,-26,1.1,-17
+Store: top floor 5 times as popular,1005,33,34,7.01,7.87,6.09,-23,1.5,-12
+Store: half of the moves between floors by escalator,1003,40,20,6.23,6.43,5.07,-21,1.7,-10
+Store: half of the shoppers leave by escalator,1008,40,40,6.73,6.62,5.34,-19,1.4,-15
+Store: all shoppers leave by escalator,1006,50,50,7.49,5.94,5.27,-11,2.0,-16
+"Store: elevator up, escalator between floors, half also leave by it",1004,66,0,5.91,4.24,4.21,-1,2.0,-7
+"Store: elevator up, escalator for everything else",1001,100,0,7.90,1.74,4.25,146,8.9,-7
+"Store: 4 elevators, 2,500 trips",2501,33,33,4.55,5.67,3.51,-38,1.4,-15

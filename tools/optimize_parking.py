@@ -41,6 +41,13 @@ LOBBY_SHARE = {
     "evening": 0.53,
     "late": 0.71,
     "allday": 0.43,
+    # an office (data/office-traffic.csv) and a department store (assumed), for the simulator
+    "office-morning": 0.85,
+    "office-lunch": 0.47,
+    "office-evening": 0.11,
+    "store-opening": 0.49,
+    "store-afternoon": 0.34,
+    "store-closing": 0.23,
 }
 
 # UI ranges in index.html (floors-range 8..40, elevators-range 1..8)

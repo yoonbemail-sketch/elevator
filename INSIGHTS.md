@@ -8,7 +8,81 @@ A [common rule](https://www.elevator.tr/en/glossary/duplex-control) for two-elev
 
 **The simple rule, for any number of elevators:** one at the lobby, the rest evenly spaced. With N elevators and F floors, elevator i waits at floor 1 + i × F / N, rounded down, for i = 0 to N − 1. For 20 floors that is 1 and 11 with two elevators, and 1, 6, 11 and 16 with four. A free elevator goes to the nearest of these floors that no other free elevator holds.
 
-## Two elevators: every pair of floors
+## Three kinds of building
+
+Does the rule only fit apartments? I ran the same 10-floor building with two elevators and about 1,000 trips a day as apartments, an office and a department store. For each one I tried all 55 pairs of floors, chose the best on 20 days and tested it on 100 others. Seconds, from [`buildings/summary.csv`](benchmarks/buildings/summary.csv):
+
+| Building | From the lobby | Stay | Both at lobby | Rule (1, 6) | Best pair | Best minus rule | Wait vs both at lobby | Travel vs both at lobby | Travel vs stay |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Apartments, 300 residents | 43% | 5.25 | 5.17 | **3.51** | 3.49 (1, 7) | −0.02 ±0.02 | −32% | −5% | +23% |
+| Office, 170 people | 49% | 5.99 | 5.13 | **4.16** | 4.16 (1, 6) | 0.00 ±0.00 | −19% | −4% | +20% |
+| Store (assumed) | 33% | 6.55 | 7.09 | **5.49** | 5.49 (1, 6) | 0.00 ±0.00 | −23% | −12% | +21% |
+
+In the office and the store, the rule was the best pair. It beat "both at the lobby" and "stay" on all 100 days in each building.
+
+**The passengers change through the day, and the rule stays the same** ([`periods.csv`](benchmarks/buildings/periods.csv)):
+
+| Building | Time of day | Trips a day | From the lobby | Stay | Both at lobby | Rule |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Apartments | Morning, 6–10 | 214 | 20% | 6.34 | 7.04 | **4.28** |
+| Apartments | Daytime, 10–16 | 361 | 39% | 4.72 | 5.29 | **3.29** |
+| Apartments | Evening, 16–19:15 | 298 | 53% | 5.25 | 4.79 | **3.92** |
+| Apartments | Late evening, 19:15–24 | 119 | 71% | 4.85 | 2.43 | **1.72** |
+| Office | Morning, 7–10 | 217 | 85% | 6.63 | **2.34** | 3.51 |
+| Office | Late morning, 10–12 | 124 | 51% | 4.50 | 4.38 | **3.07** |
+| Office | Lunch, 12–14 | 261 | 47% | 6.13 | 5.94 | **5.18** |
+| Office | Afternoon, 14–17 | 207 | 44% | 4.89 | 5.00 | **3.43** |
+| Office | Evening, 17–19 | 153 | 11% | 7.55 | 8.16 | **5.43** |
+| Office | Late evening, 19–22 | 33 | 19% | 5.60 | 6.58 | **2.67** |
+| Store | Opening, 10–12 | 79 | 49% | 4.82 | 4.44 | **2.76** |
+| Store | Afternoon, 12–18 | 749 | 34% | 6.91 | 7.37 | **6.01** |
+| Store | Closing, 18–21 | 167 | 23% | 5.69 | 7.01 | **4.37** |
+
+The rule loses in one place, when people arrive at the office. As a check, I kept both elevators at the lobby until 10:00 there and used the rule after that. It saves 0.26 ±0.02 seconds more over the day.
+
+**Why the whole day is safe.** People who ride up also ride down. So over a day the trips that start at the lobby and the trips that end there are about equal, and neither can be much more than half. The share only passes that if people go up by elevator and leave another way.
+
+**Where the passengers come from**
+
+- **Apartments:** measured, from the table in [data/README.md](data/README.md).
+- **Office:** counted, by Peters and Evans in [Measuring and Simulating Elevator Passengers in Existing Buildings](https://download.peters-research.com/library/Measuring_and_Simulating_Elevator_Passengers_in_Existing_Buildings.pdf) (2008). They print a table for one half hour and the three peaks, and charts for the whole day. I read the charts by computer. At 9:00 I get 97 people going up in 5 minutes, and their table gives 97. At the lunch peak I get 9.3% of the people in the building in 5 minutes, and their table gives 9.4%. The two totals for the day, 4,103 up and 4,082 down, also fit together. One row of their table (9:15) repeats the 8:45 row and does not fit their own chart, so I used the chart.
+- **Store:** assumed. I looked in English, Korean, Japanese and Chinese and found no published count of elevator trips in a store. Shoppers come in between 10:00 and 20:00, most around 15:00, and stay about an hour. Indoor positioning in [two malls in China](https://www.mdpi.com/2220-9964/9/11/629) shows a similar Saturday peak and stay in one of them. Each shopper rides up from the ground floor, visits one, two or three floors, and rides down.
+
+**One thing changed at a time**, 20 days each ([`cases.csv`](benchmarks/buildings/cases.csv)):
+
+| Case | From the lobby | Both at lobby | Rule | Change |
+| --- | ---: | ---: | ---: | ---: |
+| Apartments: 10 floors, 300 residents | 44% | 5.08 | 3.52 | −31% ±1.1 |
+| Apartments: half as busy | 44% | 4.66 | 2.52 | −46% ±1.7 |
+| Apartments: twice as busy | 43% | 6.67 | 5.77 | −13% ±1.1 |
+| Office: 10 floors, 170 people | 48% | 5.22 | 4.22 | −19% ±1.7 |
+| Office: half as busy | 48% | 4.52 | 2.82 | −38% ±1.4 |
+| Office: twice as busy | 49% | 7.55 | 7.22 | −4% ±1.6 |
+| Office: 6 floors | 48% | 3.11 | 2.46 | −21% ±1.6 |
+| Office: 15 floors | 48% | 8.08 | 6.80 | −16% ±1.4 |
+| Office: 20% of trips between floors | 40% | 5.91 | 4.49 | −24% ±1.3 |
+| Office: the second surveyed building, where many take the stairs | 47% | 6.49 | 5.76 | −11% ±1.9 |
+| Office: people arrive in groups of 1 to 4 | 48% | 4.69 | 2.89 | −38% ±2.2 |
+| Office: 4 elevators, 20 floors, 600 people | 49% | 10.68 | 8.98 | −16% ±1.2 |
+| Store: 10 floors, 1,000 trips | 33% | 7.12 | 5.47 | −23% ±1.1 |
+| Store: half as busy | 33% | 5.75 | 3.33 | −42% ±1.3 |
+| Store: twice as busy | 33% | 11.69 | 10.96 | −6% ±1.3 |
+| Store: 6 floors | 33% | 4.21 | 3.11 | −26% ±1.4 |
+| Store: 15 floors | 33% | 11.12 | 8.98 | −19% ±1.7 |
+| Store: everyone visits 1 floor | 50% | 5.66 | 4.81 | −15% ±1.2 |
+| Store: everyone visits 4 floors | 20% | 8.06 | 5.98 | −26% ±1.1 |
+| Store: top floor 5 times as popular | 33% | 7.87 | 6.09 | −23% ±1.5 |
+| Store: half of the moves between floors by escalator | 40% | 6.43 | 5.07 | −21% ±1.7 |
+| Store: half of the shoppers leave by escalator | 40% | 6.62 | 5.34 | −19% ±1.4 |
+| Store: all shoppers leave by escalator | 50% | 5.94 | 5.27 | −11% ±2.0 |
+| Store: elevator up, escalator between floors, half also leave by it | 66% | 4.24 | 4.21 | −1% ±2.0 |
+| Store: elevator up, escalator for everything else | 100% | 1.74 | 4.25 | +146% ±8.9 |
+| Store: 4 elevators, 2,500 trips | 33% | 5.67 | 3.51 | −38% ±1.4 |
+
+- **Escalators decide the store.** The rule holds while shoppers also ride down. It is a tie at 66% of trips from the lobby, and it fails when the elevator is used only to go up.
+- **Busier buildings gain less**, because the elevators are rarely idle.
+
+## Taller and shorter apartment buildings: every pair of floors
 
 I tried every pair of waiting floors, chose the best pair on 20 simulated weekdays, and compared it with the rule on 100 other weekdays. Seconds, from [`two-elevators.csv`](benchmarks/placements/two-elevators.csv).
 
@@ -65,7 +139,7 @@ The rule is always within one floor of the calculation, and at most 0.01 floors 
 
 [Brand and Nikovski](https://merl.com/publications/docs/TR2004-044.pdf) (2004) describe the same weakness for traffic from the lobby: if only the next call counts, one elevator at the lobby always looks like enough, and the lobby is empty for the call after it. [Parlar, Moosa and Ou](https://ink.library.smu.edu.sg/lkcsb_research/883) (2006) solve the two-elevator problem with a policy that depends on where both elevators are. I read only the abstract of that one.
 
-## One weekday in two buildings
+## One weekday in two apartment buildings
 
 100 simulated weekdays, 20 floors, from [`two-elevators/summary.json`](benchmarks/two-elevators/summary.json) and [`four-elevators/summary.json`](benchmarks/four-elevators/summary.json).
 
@@ -153,10 +227,12 @@ The old results are in the git history before December 2026.
 ## Limits
 
 - **Simulation only.** Nobody has tried this in a real building here.
-- **Averages of four buildings**, in Finland, France, Singapore and Hong Kong. A Toronto condo may differ.
+- **Averages of four apartment buildings**, in Finland, France, Singapore and Hong Kong. A Toronto condo may differ.
+- **The office is one building on one day**, and the paper does not say where it is.
+- **The store is an assumption**, not data.
 - **Upper floors are equally busy** in the simulation, because the measured table does not split them.
 - **Times are simple.** 1.6 seconds a floor and 8 seconds a stop, with no acceleration and no doors held open. Real waits are longer, so compare the rules, not the seconds.
 - **Calls are assigned with a simple cost**, not with predicted arrival times as in modern controllers.
 - **Floors travelled are not electricity.** A full elevator going down can use less than an empty one.
 
-**Next step:** a week of call logs from one real building. The share of trips that start at the lobby would show whether the rule fits there.
+**Next step:** a week of call logs from one real building, and for a store a count of how many people ride up and how many ride down. The share of trips that start at the lobby would show whether the rule fits there.
