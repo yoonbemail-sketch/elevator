@@ -1,0 +1,32 @@
+{
+  "sets_tried": 8855,
+  "rule_floors": [
+    1,
+    6,
+    11,
+    16
+  ],
+  "rule_wait": 5.31,
+  "best_floors": [
+    1,
+    7,
+    12,
+    17
+  ],
+  "best_wait": 5.3,
+  "best_minus_rule": [
+    0,
+    0.03
+  ],
+  "model_floors": [
+    1,
+    6,
+    11,
+    17
+  ],
+  "model_wait": 5.3,
+  "model_minus_rule": [
+    -0.01,
+    0.02
+  ]
+}

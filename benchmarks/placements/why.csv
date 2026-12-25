@@ -1,0 +1,31 @@
+floors,waiting_floors,name,when_the_call_comes,share_of_calls,wait_seconds
+10,1 6,rule,both waiting at their floors,0.746,1.62
+10,1 6,rule,one busy,0.186,4.97
+10,1 6,rule,"both free, one still on its way",0.046,3.48
+10,1 6,rule,both busy,0.022,10.41
+10,1 6,rule,all calls,1.000,2.52
+10,1 7,model,both waiting at their floors,0.742,1.51
+10,1 7,model,one busy,0.187,5.13
+10,1 7,model,"both free, one still on its way",0.049,3.35
+10,1 7,model,both busy,0.021,10.32
+10,1 7,model,all calls,1.000,2.47
+20,1 11,rule,both waiting at their floors,0.403,3.36
+20,1 11,rule,one busy,0.373,10.18
+20,1 11,rule,both busy,0.135,19.63
+20,1 11,rule,"both free, one still on its way",0.089,7.31
+20,1 11,rule,all calls,1.000,8.46
+20,1 14,model,both waiting at their floors,0.394,2.98
+20,1 14,model,one busy,0.378,11.03
+20,1 14,model,both busy,0.133,19.73
+20,1 14,model,"both free, one still on its way",0.095,6.98
+20,1 14,model,all calls,1.000,8.62
+30,1 16,rule,both waiting at their floors,0.414,3.16
+30,1 16,rule,"both free, one still on its way",0.085,6.73
+30,1 16,rule,one busy,0.377,10.81
+30,1 16,rule,both busy,0.124,19.54
+30,1 16,rule,all calls,1.000,8.39
+30,1 20,model,both waiting at their floors,0.405,2.82
+30,1 20,model,"both free, one still on its way",0.089,6.64
+30,1 20,model,one busy,0.387,11.90
+30,1 20,model,both busy,0.119,19.57
+30,1 20,model,all calls,1.000,8.66

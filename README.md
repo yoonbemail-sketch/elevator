@@ -1,38 +1,39 @@
-# Elevator Parking Simulator
+# Where should idle elevators wait?
 
-**Where should idle elevators wait in an apartment building? Keep one at the lobby and spread the rest up the building.**
+**With two elevators, keep one at the lobby and the other at the middle floor.** This is a common rule. I tested it against every possible pair of waiting floors in five simulated buildings, and the best pair was less than 0.1 seconds better.
 
-On 100 simulated weekdays with measured traffic, that cut the average wait in half compared with sending every idle elevator back to the lobby, and the elevators travelled 5% less.
+Average wait in seconds, 100 simulated weekdays:
 
-| Where idle elevators wait | Average wait | Lobby riders | Upstairs riders | Floors travelled a day |
+| Floors | Both at lobby | Simple rule | Best pair | Optimization model |
 | --- | ---: | ---: | ---: | ---: |
-| All back to the lobby | 8.6 s | 0.7 s | 14.6 s | 38,100 |
-| Stay where they stopped | 7.9 s | 4.7 s | 10.3 s | 29,000 |
-| **One at the lobby, the rest spread out** | **4.3 s** | 3.0 s | 5.3 s | 36,000 |
-| Move to new spots at every change | 3.3 s | 1.5 s | 4.7 s | 50,400 |
+| 10 | 4.7 | **2.5** | 2.5 | 2.5 |
+| 12 | 5.8 | **3.5** | 3.4 | 3.4 |
+| 15 | 7.6 | **5.2** | 5.1 | 5.1 |
+| 20 | 11.1 | **8.5** | 8.5 | 8.6 |
+| 30 | 10.8 | **8.4** | 8.4 | 8.7 |
 
-20 floors, 4 elevators, 760 residents, about 2,500 trips a day. All rules get the same trips.
+The elevators also travel 3–4% less than with both at the lobby. The rule stops working when about 70% of a day's trips start at the lobby. In four measured buildings it was 43%.
 
-The passengers change through the day: 20% of trips start at the lobby in the morning, 53% in the evening and 71% late in the evening. The recommended rule stays the same, and it had a shorter average wait than the first two rules in every one of those periods.
-
-[Live demo](https://yoonlee.dev/elevator/index.html) · [Write-up](https://yoonlee.dev/blog/elevator-parking-simulator) · [Notes](INSIGHTS.md) · [한국어 노트](INSIGHTS.ko.md)
+[Live demo](https://yoonlee.dev/elevator/index.html) · [Report](https://yoonlee.dev/blog/elevator-parking-simulator) · [Notes](INSIGHTS.md) · [한국어 노트](INSIGHTS.ko.md)
 
 ## Run it
 
 Open `index.html` in a browser. There is nothing to build or install.
 
-- **Simple view** asks one question: at this time of day, where should free elevators wait?
+- **Simple view** opens on a 20-floor building with two elevators. Pick a time of day and where they wait.
 - **Advanced mode** (`index.html?mode=advanced`) adds building settings, call assignment, a side-by-side comparison and a batch of up to 200 runs.
 
 ## Reproduce the results
 
-Needs Node 18 or newer. Python 3.9 or newer only for the best floors.
+Needs Node 18 or newer. Python 3.9 or newer only for the model's floors.
 
 ```bash
-npm run weekday       # the table above, about a minute       -> benchmarks/weekday-n100/
-npm run sensitivity   # 18 other buildings and assumptions    -> benchmarks/sensitivity/
-npm run spots         # best waiting floors                   -> data/optimized-parking.json
-npm run chart         # the chart in the write-up             -> charts/
+npm run placements    # every pair of floors, five buildings  -> benchmarks/placements/   (about 10 minutes)
+npm run why           # why the model does no better          -> benchmarks/placements/why.csv
+npm run weekday       # 100 weekdays, 2 and 4 elevators       -> benchmarks/two-elevators/, four-elevators/
+npm run sensitivity   # 16 changes to the building            -> benchmarks/sensitivity/
+npm run model         # the optimization model's floors       -> data/optimized-parking.json
+npm run chart         # the chart in the report               -> charts/
 ```
 
 ## Waiting rules
@@ -42,23 +43,21 @@ npm run chart         # the chart in the write-up             -> charts/
 | Stay | Nowhere. They wait where they stopped |
 | Lobby | Floor 1 |
 | Mid | The middle floor |
-| Spread | Each has its own floor, spaced evenly |
-| **Cover** | The nearest free spot out of a fixed set, one of them the lobby. For 20 floors and 4 elevators: 1, 6, 11 and 17 |
+| Spread | Each has its own floor, from the lobby to the top |
+| **Simple rule** | One at the lobby, the rest evenly spaced. 20 floors: 1 and 11 for two elevators, or 1, 6, 11 and 16 for four. A free elevator goes to the nearest of these that is not taken |
 | Demand | Floors with recent calls |
-| Optimized | The best spots for the number of elevators that are free right now, worked out again at every change |
-
-The spots for Cover and Optimized come from an optimization model (p-median): choose the floors that make the nearest elevator as close as possible to the next call. See [INSIGHTS.md](INSIGHTS.md#the-optimization-model).
+| Optimized | The model's floors for the number of elevators that are free right now, worked out again at every change |
 
 ## How the simulator works
 
 - One step is one floor of travel, about 1.6 seconds. A stop costs 5 steps, about 8 seconds.
-- **Traffic** is measured: how many people ride, and where they start, for every 15 minutes of a weekday in four apartment buildings. Source and columns are in [data/README.md](data/README.md).
+- **Riders** are measured: how many people ride, and where they start, for every 15 minutes of a weekday in four apartment buildings. Source and columns are in [data/README.md](data/README.md).
 - Elevators finish one direction before turning around, and pick up people going the same way.
 - A call goes to the elevator with the lowest cost: distance, plus penalties for load, direction and work in hand. It keeps the call, or with **Reassign** the choice is made again at every step.
 
 ## Limits
 
-This is a simulation, not a real building. The traffic is an average of four buildings, none of them in Canada. Travel and stop times are assumptions, and real controllers assign calls in smarter ways. Use it to compare rules, not to predict seconds.
+This is a simulation, not a real building. The riders are an average of four buildings, none of them in Canada. Travel and stop times are assumptions, and real controllers assign calls in smarter ways. Use it to compare rules, not to predict seconds.
 
 ## Credits
 

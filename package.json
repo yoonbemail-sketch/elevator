@@ -1,13 +1,15 @@
 {
   "name": "elevator",
   "version": "1.0.0",
-  "description": "Where should idle elevators wait in an apartment building? A step-by-step simulator with measured traffic.",
+  "description": "How good is the simple rule for idle elevators? One at the lobby, the rest evenly spaced, tested against every other choice of floors.",
   "main": "script.js",
   "scripts": {
     "weekday": "node tools/run-weekday.mjs",
+    "placements": "node tools/run-placements.mjs",
+    "why": "node tools/run-why.mjs",
     "sensitivity": "node tools/run-sensitivity.mjs",
-    "chart": "node tools/chart-weekday.mjs",
-    "spots": "python3 tools/optimize_parking.py",
+    "chart": "node tools/chart.mjs",
+    "model": "python3 tools/optimize_parking.py",
     "batch": "node tools/run-batch.mjs"
   },
   "repository": {

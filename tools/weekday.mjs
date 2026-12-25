@@ -21,10 +21,10 @@ export const PROFILE = fs.readFileSync(path.join(root, 'data', 'traffic-profile.
         return { minute: h * 60 + m, incoming: +incoming, interfloor: +interfloor, outgoing: +outgoing, average: +average, worst: +worst };
     });
 
-export const BASE = {
-    floors: 20, elevators: 4, capacity: 8, stopSteps: 5, stepSeconds: 1.6,
-    residents: 760, rate: 'average', dispatch: 'sticky', groups: [1], lobbyShift: 0,
-};
+/** The two buildings in the report. */
+const COMMON = { floors: 20, capacity: 8, stopSteps: 5, stepSeconds: 1.6, rate: 'average', dispatch: 'sticky', groups: [1], lobbyShift: 0 };
+export const TWO = { ...COMMON, elevators: 2, residents: 300 };
+export const FOUR = { ...COMMON, elevators: 4, residents: 760 };
 
 function mulberry32(seed) {
     let t = seed >>> 0;
@@ -77,40 +77,45 @@ export function ci95(a) {
     return (t * sd) / Math.sqrt(a.length);
 }
 
-/** Waiting rules to compare. `plan` changes the rule or the table by time of day. */
+const model = JSON.parse(fs.readFileSync(path.join(root, 'data', 'optimized-parking.json'), 'utf8')).solutions.allday;
+/** The optimization model's floors for this building, from tools/optimize_parking.py. */
+export const modelFloors = s => model[s.floors][s.elevators].floors;
+
+/** Waiting rules to compare. `plan` changes the rule or its floors by time of day. */
 export const RULES = {
     stay: { label: 'Stay where they stopped', strategy: 'stay' },
-    lobby: { label: 'All back to the lobby', strategy: 'lobby' },
-    mid: { label: 'All to the middle floor', strategy: 'mid' },
-    spread: { label: 'Evenly spread, own home floor', strategy: 'spread' },
-    demand: { label: 'Follow recent calls', strategy: 'demand' },
-    cover: { label: 'One at the lobby, the rest spread out', strategy: 'cover' },
-    coverThenLobby: { label: 'The same, but all to the lobby from 16:00', strategy: 'cover', plan: m => ({ strategy: m >= 16 * 60 ? 'lobby' : 'cover' }) },
-    coverByClock: {
-        label: 'The same, but none at the lobby before 10:00 and two from 16:00', strategy: 'cover',
-        plan: m => ({ strategy: 'cover', spots: m < 10 * 60 ? [2, 7, 12, 17] : m < 16 * 60 ? [1, 6, 11, 17] : [1, 1, 8, 16] }), // 20 floors, 4 elevators
-    },
-    optimizedAllDay: { label: 'Re-park at every change, one table all day', strategy: 'optimized', plan: () => ({ period: 'allday' }) },
-    optimized: { label: 'Re-park at every change, table by time of day', strategy: 'optimized', plan: m => ({ period: periodAt(m) }) },
+    lobby: { label: 'All at the lobby', strategy: 'lobby' },
+    rule: { label: 'One at the lobby, the rest evenly spaced', strategy: 'cover' },
+    model: { label: 'Same, at the floors of the optimization model', strategy: 'cover', plan: (m, s) => ({ strategy: 'cover', spots: modelFloors(s) }) },
+    keepMoving: { label: 'New floors every time one becomes busy or free', strategy: 'optimized', plan: m => ({ period: periodAt(m) }) },
 };
 
+/** A rule that keeps cars at these floors all day, or that changes them: [[from minute, floors], ...] */
+export const fixedFloors = (spots, label = spots.join(', ')) => ({ label, strategy: 'cover', plan: () => ({ strategy: 'cover', spots }) });
+export const scheduledFloors = (schedule, label) => ({
+    label,
+    strategy: 'cover',
+    plan: m => ({ strategy: 'cover', spots: schedule.filter(([from]) => m >= from).pop()[1] }),
+});
+
 export function runDay(sim, ruleId, trips, s) {
-    const rule = RULES[ruleId];
+    const rule = typeof ruleId === 'string' ? RULES[ruleId] : ruleId;
     sim.applySettings({
         floors: s.floors, elevatorCount: s.elevators, capacity: s.capacity, doorDwell: s.stopSteps, hallDispatch: s.dispatch,
     });
     const r = sim.runScenario({
         strategy: rule.strategy,
         trips,
-        plan: rule.plan ? tick => rule.plan(minuteAt(tick, s)) : null,
+        plan: rule.plan ? tick => rule.plan(minuteAt(tick, s), s) : null,
     });
-    if (r.completed < trips.length) throw new Error(`${ruleId}: ${trips.length - r.completed} riders never arrived`);
+    if (r.completed < trips.length) throw new Error(`${rule.label}: ${trips.length - r.completed} riders never arrived`);
     const sec = list => mean(list) * s.stepSeconds;
     const waits = r.riders.map(p => p.wait).sort((a, b) => a - b);
     const from = keep => sec(r.riders.filter(keep).map(p => p.wait));
     return {
-        rule: ruleId,
+        rule: rule.label,
         trips: trips.length,
+        riders: r.riders,
         wait: sec(waits),
         lobbyWait: from(p => p.origin === 1),
         upstairsWait: from(p => p.origin !== 1),
