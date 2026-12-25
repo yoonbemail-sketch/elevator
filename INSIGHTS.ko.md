@@ -1,177 +1,79 @@
-# 엘리베이터 파킹 — 인사이트 wrap-up
+# 엘리베이터 실험 노트
 
-아파트 뱅크에서 **빈 차를 어디에 둘지**를, **고정 시드 승객 스트림** 위에서 비교하는 포트폴리오 데모입니다.
-목표: 레버를 분리하고 Batch로 측정하며, dispatch를 과도하게 튜닝하기 전에 멈춘다.
+English: [INSIGHTS.md](INSIGHTS.md)
 
-English: **[INSIGHTS.md](INSIGHTS.md)**
+## 알아낸 것
 
-## Takeaways (먼저 읽기)
+1. **한 대는 로비, 나머지는 위층에 나눠 두는 방법이 가장 효율적입니다.** 평균 대기 시간은 4.3초입니다. 모두 로비로 보내면 8.6초(50% 감소, 오차 ±0.5%p), 멈춘 자리에 두면 7.9초(45% 감소)입니다. 시뮬레이션한 100일 모두에서 두 방법보다 나았습니다.
+2. **모두 로비로 보낼 때보다 이동 거리가 늘지 않습니다**(5% 감소). 다만 멈춘 자리에 두는 것보다는 24% 더 움직입니다.
+3. **상황이 바뀔 때마다 옮기면 더 빠르지만 비쌉니다.** 1초를 더 줄이는 대신 이동 거리가 40% 늘어납니다.
+4. **설정 하나로 하루 종일 충분합니다.** 20층, 4대 건물에서는 로비에서 타는 비율이 14% 이상이면 언제나 1, 6, 11, 17층이 가장 좋은 자리입니다. 오후 4시부터 모두 로비로 보내면 하루 평균이 4.3초에서 5.0초로 오히려 나빠집니다.
+5. **로비 승객은 조금 손해를 봅니다.** 0.7초 대신 3.0초를 기다립니다. 위층 승객은 14.6초 대신 5.3초를 기다립니다.
 
-1. **만능 최적 파킹은 없다.** Evening ingress → Batch N=100에서 평균 대기는 **Lobby**가 1위, Stay는 공차는 싸지만 느리다. Morning egress → 축 커버가 이긴다: **Optimized**(p-median) 1위, 베이스라인 중엔 Spread, Lobby는 꼴찌. 순위는 트래픽에 따라 뒤집힌다 — [`benchmarks/REGIME.md`](benchmarks/REGIME.md).
-2. **파킹은 유휴가 있어야 한다.** **IdleFrac**(IDLE|PARKING car-ticks ÷ ticks×대수)를 쓴다. 높으면 parking-sensitive, 아주 낮으면 saturated → 다음 레버는 더 똑똑한 파킹이 아니라 **zoning**. High-arrival Batch(IdleFrac **5%**): Stay−best 대기 격차 **4.63 → 0.90**.
-3. **파킹 ≠ 홀 배정.** Sticky nearest-car는 만차에 먼 콜이 묶인 채 IDLE이 놀 수 있다 (seed 42, E1이 `#76@16` 보유, E3/E4는 20층 IDLE). **Reassign**은 고아 콜은 풀지만 근시안이라 Batch N=100에서 Mid 평균 대기가 *나빠졌다* (빈 차가 상행 중인 차의 일을 뺏음).
-4. **Policy 노브는 하나만 바꾸고 Batch N=100 before/after.** 산출물은 [`benchmarks/`](benchmarks/). 한 번 Replay로 최적화하지 말 것.
+전체 숫자: [`benchmarks/weekday-n100/summary.json`](benchmarks/weekday-n100/summary.json)
 
-라이브: 포트폴리오 `/elevator/`. 재현: `npm run batch:sticky` · `npm run batch:reassign` · `npm run batch:morning` · `npm run batch:higharrival`.
+## 결론이 깨지는 경우
 
----
+모두 로비로 보낼 때와 비교한 평균 대기 시간과 이동 거리의 변화입니다. 경우마다 평일 20일을 돌렸습니다. 원본은 [`benchmarks/sensitivity/cases.csv`](benchmarks/sensitivity/cases.csv)에 있습니다.
 
-## 인사이트 / 기능 트리
+| 경우 | 대기 시간 | 이동 거리 |
+| --- | ---: | ---: |
+| 2대, 주민 300명 | −23% | −4% |
+| 3대, 주민 500명 | −42% | −6% |
+| 6대, 주민 1,000명 | −67% | −3% |
+| 12층, 2대, 주민 200명 | −41% | −4% |
+| 40층, 6대, 주민 1,200명 | −55% | −4% |
+| 한 번 멈출 때 3초 | −60% | −2% |
+| 한 번 멈출 때 13초 | −36% | −7% |
+| 1~4명씩 함께 도착 | −71% | −25% |
+| 매 순간 호출을 다시 배정 | −49% | −6% |
+| 주민이 2배 | −17% | −7% |
+| 주민이 3배 | −4% | −7% |
+| 로비에서 타는 비율 63% (실측 43%) | −20% | −15% |
+| **로비에서 타는 비율 73%** | **+10%** | −18% |
+| **로비에서 타는 비율 82%** | **+64%** | −21% |
 
-```text
-Environment
-  ├─ 아파트 OD (lobby↔home)
-  ├─ 트래픽 노브 (peak / arrival / interfloor)
-  └─ 고정 시나리오 시드 (공정한 재현)
-        │
-        ▼
-Measurement
-  ├─ Compare all (한 seed × 전략들)
-  ├─ Batch N + CSV
-  ├─ Rank-by (avg/max wait, empty, ticks)
-  ├─ IdleFrac + 레짐 칩
-  ├─ Copy debug 스냅샷
-  └─ Rewind / Compare 설정 줄
-        │
-        ▼
-IdleFrac 레짐 ──► parking-sensitive | mixed | saturated
-        │                         │
-        ▼                         ▼
-Policy: Parking              Policy: Zoning (문서만)
-  Stay·Lobby·Mid·Spread·Demand·Optimized (p-median)
-  패널: Policy | Environment | Playback
-                                  │
-                                  ▼
-                         (미구현 — 필요 시 다음)
-        │
-        └─ 직교 ──► Hall / service dispatch
-                              ├─ SCAN (한 방향 끝까지)
-                              ├─ 같은 방향 대기자 일괄 탑승
-                              └─ 홀 배정: sticky | reassign
-                                        │
-                                        ▼
-                                   Batch A/B 증거
-                                   benchmarks/sticky|reassign-n100-seed42
-                                   + regime: morning|higharrival
-```
+- **너무 붐빌 때.** 엘리베이터가 쉴 틈이 없으면 어디서 기다리는지는 거의 상관이 없습니다.
+- **거의 모두가 로비에서 탈 때.** 약 70%를 넘으면 모두 로비로 보내는 편이 낫습니다. 아파트에서는 나간 사람이 다시 돌아오므로, 하루 전체로 보면 이렇게 되기 어렵습니다.
 
----
+## 첫 버전에서 바뀐 것
 
-## 1. 파킹 vs zoning
+2026년 11월의 첫 버전은 저녁에 엘리베이터를 로비로 보내면 대기 시간이 74% 줄어든다고 했습니다. 계산은 맞았지만, 제가 생각한 뜻은 아니었습니다.
 
-파킹은 차가 유휴일 때만 효과가 있다. arrival을 올리고 뱅크를 바쁘게 유지하면 전략 격차가 줄고 IdleFrac가 떨어진다 → “항상 붐비면 파킹이 아니라 존.”
+- **승객 비율이 추측이었습니다.** 저녁 이동의 90%가 로비에서 시작한다고 가정했습니다. 실제로 잰 건물에서는 오후 4시부터 7시 15분까지 53%였습니다. 집에 오는 사람이 많은 시간에 나가는 사람도 많기 때문입니다.
+- **비교 상대가 너무 쉬웠습니다.** 74%는 전혀 움직이지 않는 엘리베이터와 비교한 값입니다. 다른 두 방법은 로비 방법과 0.15초 안쪽으로 비슷했습니다.
+- **코드의 규칙 하나가 틀렸습니다.** 이미 승객에게 가고 있는 빈 엘리베이터를 바쁜 것으로 계산해서, 한 층 더 가까운 엘리베이터가 호출을 가로채고 둘 다 시간을 버렸습니다. 호출을 다시 배정하면 더 오래 기다리는 것처럼 보인 이유입니다. 규칙을 고치니 다시 배정하는 쪽이 7~10% 짧았습니다.
+- **"도착이 많은 경우"는 뜻이 없었습니다.** 엘리베이터가 나를 수 있는 것보다 많은 사람이 와서, 평균 대기 시간이 얼마나 오래 돌렸는지에만 달려 있었습니다.
 
-| 레짐 | IdleFrac | Stay−best avgWait 격차 | avgWait 1위 |
-| --- | ---: | ---: | --- |
-| Evening (arr 15%, target 80) | 54% | 4.63 | Lobby |
-| Morning (arr 15%, target 80) | 50% | 4.83 | Optimized (베이스라인 중 Spread) |
-| High arrival (arr 90%, target 200) | **5%** | **0.90** | Mid (거의 동률) |
+예전 결과는 2026년 12월 이전의 git 기록에 남아 있습니다.
 
-전체 표: [`benchmarks/REGIME.md`](benchmarks/REGIME.md).
+## 최적화 모델
 
-데모는 아직 **파킹만** 분리한다. Zoning은 문서상 다음 레버이지 코드에는 없다.
-
-## 2. IdleFrac
-
-`IdleFrac = (IDLE|PARKING car-ticks) / (ticks × elevators)` — 진단용이며 Rank-by 목표가 아니다.
-
-| IdleFrac | 레짐 |
-| --- | --- |
-| ≥ 25% | parking-sensitive |
-| 10–25% | mixed |
-| &lt; 10% | saturated |
-
-예: Stay / evening / seed 42 중반 → 유휴 ~62%, 고층에 주차 — parking-sensitive.
-
-## 3. Sticky vs reassign (+ 서비스 규칙)
-
-**서비스 층 (출시됨, Rank-by 목표 아님):** SCAN은 한 방향을 끝낸 뒤 반전한다. 도어가 열리면 그 층의 **같은 방향** 대기자는 모두 탈 수 있다. 파킹·배정 실험 전에 collective 동작이 말이 되게 한다.
-
-**Sticky:** 도착 순간 한 번 배정. **Reassign:** 매 틱 대기 홀콜 배정을 지우고 다시 스코어.
-
-Sticky 병리 (seed 42, Stay, evening, ~tick 650) — Copy debug로 포착:
+`tools/optimize_parking.py`는 건물 높이, 쉬고 있는 엘리베이터 수, 시간대마다 **p-median** 문제를 풉니다. 다음 호출이 온 층에서 가장 가까운 엘리베이터까지의 평균 거리가 최소가 되도록 기다릴 층을 고릅니다.
 
 ```text
-E1 MOVING ↑ load 4  pickup #76 @16→L1
-E3 IDLE @20
-E4 IDLE @20
+w_i   = 다음 호출이 i층에서 올 확률
+        (로비는 실측 비율, 나머지는 위층에 고르게)
+y_j   ∈ {0,1}  j층에 엘리베이터 한 대가 기다림
+x_ij  ∈ [0,1]  i층의 호출을 j층에서 처리
+
+min   Σ_i Σ_j  w_i · |i − j| · x_ij
+s.t.  Σ_j x_ij = 1       모든 i
+      x_ij ≤ y_j         모든 i, j
+      Σ_j y_j = k
 ```
 
-더 가까운 IDLE이 sticky에서는 콜을 못 뺏는다. SCAN 때문에 반대 방향 탑승은 더 늦어진다.
+Gurobi의 정수계획으로 풀 수도 있고, 라이선스가 필요 없는 동적계획법으로 정확한 답을 구할 수도 있습니다. 이번 표는 동적계획법으로 만들었습니다. 이 방법을 첫 버전의 Gurobi 표와 비교했을 때 792개 경우의 최적값이 모두 같았습니다.
 
-Batch N=100, seeds 42…141, 기본 evening Environment ([COMPARE](benchmarks/COMPARE.md)):
+- **Cover**는 하루 종일 같은 자리를 씁니다. 자리 수는 엘리베이터 수와 같고, 쉬게 된 엘리베이터는 비어 있는 가장 가까운 자리로 갑니다.
+- **Optimized**는 지금 쉬고 있는 엘리베이터 수에 맞춰 매번 다시 옮깁니다. 이동 거리가 늘어나는 이유입니다.
 
-| 전략 | Sticky 대기 | Reassign 대기 | Sticky max | Reassign max |
-| --- | ---: | ---: | ---: | ---: |
-| Lobby | 1.60 | 1.66 | 18.1 | 16.6 |
-| Mid | 4.17 | **5.02** | 12.8 | 17.1 |
-| Stay | 6.23 | 6.04 | 29.5 | **24.3** |
+## 한계
 
-Reassign은 Stay 긴 꼬리(max)에 도움이 되고, Mid는 빈 중간층 차가 상행 차가 en-route로 태울 콜을 가로채 공차가 늘며 손해 본다. Cost는 거리·부하·가벼운 방향항이지 그룹 ETA가 아니다.
+- **시뮬레이션입니다.** 실제 건물에서 시험해 보지 않았습니다.
+- **네 건물의 평균입니다.** 핀란드, 프랑스, 싱가포르, 홍콩의 건물이라 토론토 콘도와 다를 수 있습니다.
+- **시간 계산이 단순합니다.** 한 층에 1.6초, 한 번 멈출 때 8초이고, 가속이나 문을 잡아 두는 시간은 없습니다. 실제 대기는 더 길기 때문에 초가 아니라 방법끼리의 차이를 봐야 합니다.
+- **호출 배정이 단순합니다.** 요즘 제어 장치처럼 도착 시간을 예측하지 않습니다.
+- **이동 거리는 전기 사용량이 아닙니다.** 사람이 가득 탄 엘리베이터가 내려갈 때는 빈 엘리베이터보다 전기를 덜 쓸 수도 있습니다.
 
-**여기서 멈춤:** idle-steal / 마진 변형은 하지 않음.
-
-## 4. 전략 카탈로그 + Batch
-
-베이스라인: Stay / Lobby / Mid / Spread / Demand. Batch N + Rank-by는 “*이* 레짐에서 누가 이기는가?”에 답한다 — 전역 최적 아님.
-
-Policy / Environment / Playback 패널은 나중에 zoning을 넣을 자리를 남겨 둔다.
-
-## 5. Optimized 파킹 (p-median, Gurobi)
-
-`tools/optimize_parking.py`가 gurobipy로 **p-median** 모델을 오프라인에서 풀고, 시뮬레이터는 실행 중 결과(`data/optimized-parking.json`)를 조회만 한다.
-
-**모델** — 트래픽 시간대, 층수 *F*, 유휴 차량 수 *k*마다:
-
-```text
-w_i   = 다음 호출이 i층에서 발생할 확률          — pickOrigin()과 동일:
-        로비 비중 p (morning .10 / evening .90 / midday .45), 나머지는 2..F 균등
-y_j   ∈ {0,1}  j층에 차량 파킹
-x_ij  ∈ [0,1]  출발층 i를 j층에 파킹한 차량이 담당
-
-min   Σ_i Σ_j  w_i · |i − j| · x_ij          가장 가까운 파킹 차량 → 다음 호출까지 기대 이동 층수
-s.t.  Σ_j x_ij = 1           ∀ i              모든 출발층을 담당
-      x_ij ≤ y_j             ∀ i, j           파킹한 층만 담당 가능
-      Σ_j y_j = k                             유휴 차량 k대
-```
-
-UI 전 설정(시간대 3 × F 8–40 × k 1–8 = MIP 792개, 약 5초)을 풀었고, 전부 정확한 1차원 DP 결과와 일치한다. 예: F=20, k=4 → morning `[2, 7, 13, 18]`, evening `[1, 6, 11, 17]`, midday `[1, 7, 12, 18]`.
-
-**런타임 규칙:** k = 현재 IDLE|PARKING 차량 수. 차량과 k개 층을 각각 정렬해 순서대로 매칭(직선 위 최소 이동 매칭, 목표 뒤바뀜 없음).
-
-Batch N=100, seeds 42…141, sticky, 20F · 4대 · arrival 15%:
-
-| 시간대 | Optimized avgWait | 최고 베이스라인 | Optimized 순위 |
-| --- | ---: | --- | ---: |
-| Morning | **3.69** | Spread 4.36 | 1 |
-| Midday | **2.74** | Spread 3.18 | 1 |
-| Evening | 1.75 | Lobby 1.60 | 3 (max wait는 최고: 13.7 vs 18.1) |
-| High arrival (90%) | 34.44 | Mid 34.43 | ≈ 동률 (포화) |
-
-Evening에서 지는 이유: p-median은 **다음 한 번의** 호출까지 거리만 최적화한다. 출발의 90%가 로비면 Lobby는 유휴 차를 모두 L1에 쌓아 *몰려오는 도착*을 흡수하지만, p-median은 로비에 1대만 두고 나머지는 상층 커버리지로 분산한다 — 꼬리(max)는 좋고 평균은 약간 나쁘다. 다음 단계는 대기열을 고려한 목적함수(또는 k별 로비 대수 — MDP 방향). Optimized는 k가 바뀔 때마다 재배치해 빈 운행이 가장 많다.
-
-재생성: `npm run optimize` (`.venv/bin/python tools/optimize_parking.py`) — JSON과 `.js` 미러를 함께 써서 `index.html`을 `file://`로 열어도 동작한다.
-
----
-
-## Limitations (한계)
-
-이것은 **합성 의사결정 랩**이지, 캘리브레이션된 엘리베이터 컨트롤러 연구가 아니다.
-
-- 도착은 Bernoulli(틱당 최대 1명)이며 실제 빌딩 로그에 맞춘 것이 아니다.
-- 시간은 이산 tick; dwell/capacity는 단순 노브다.
-- 홀 비용은 거리·부하·가벼운 방향항 — **그룹 ETA / destination control 아님**.
-- 실제 뱅크의 OD·도어타임·에너지 없음 → 순위를 **건물 정책 추천으로 쓰지 말 것**.
-- Batch **winRate**는 tie를 각 전략에 세어 합이 100%를 넘을 수 있다.
-
-연습 대상은 **레버 분리, 공정 A/B, 레짐 진단**. 실무라면 arrival/OD/dwell을 먼저 맞춘 뒤 같은 Batch 프레임을 재사용한다.
-
----
-
-## 스코프 동결
-
-| In | Out (의도적) |
-| --- | --- |
-| 위 트리 + Batch A/B + 레짐 민감도 + Copy debug | idle-steal 튜닝, zoning 코드, office OD, 에너지, MDP 로비 대수 |
-
-새로운 질문이 생길 때만 이어 간다. 점수를 조금 더 올리려는 작업은 하지 않는다.
+**다음 단계:** 실제 건물 한 곳의 일주일 호출 기록입니다. 로비에서 타는 비율만 알아도 이 결과를 적용할 수 있는지 판단할 수 있습니다.

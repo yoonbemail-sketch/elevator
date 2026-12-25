@@ -1,115 +1,63 @@
 # Elevator Parking Simulator
 
-Tick-based simulator for **where idle elevators should wait** in an **apartment** building.
+**Where should idle elevators wait in an apartment building? Keep one at the lobby and spread the rest up the building.**
 
-Forked from [boarding-sim](https://codingapple1.github.io/boarding-sim/) UI patterns.
+On 100 simulated weekdays with measured traffic, that cut the average wait in half compared with sending every idle elevator back to the lobby, and the elevators travelled 5% less.
 
-## Run
+| Where idle elevators wait | Average wait | Lobby riders | Upstairs riders | Floors travelled a day |
+| --- | ---: | ---: | ---: | ---: |
+| All back to the lobby | 8.6 s | 0.7 s | 14.6 s | 38,100 |
+| Stay where they stopped | 7.9 s | 4.7 s | 10.3 s | 29,000 |
+| **One at the lobby, the rest spread out** | **4.3 s** | 3.0 s | 5.3 s | 36,000 |
+| Move to new spots at every change | 3.3 s | 1.5 s | 4.7 s | 50,400 |
 
-Open `index.html` in a browser (no build step).
+20 floors, 4 elevators, 760 residents, about 2,500 trips a day. All rules get the same trips.
 
-Visitors land in a **simple view**: one question, a one-line answer from the Batch evidence, time of day, where free elevators wait, and plain-language metrics. **Advanced mode** (button in the header, remembered per browser, or link `index.html?mode=advanced`) shows the full lab described below.
+[Live demo](https://yoonlee.dev/elevator/index.html) · [Write-up](https://yoonlee.dev/blog/elevator-parking-simulator) · [Notes](INSIGHTS.md) · [한국어 노트](INSIGHTS.ko.md)
 
-### Hosting
+## Run it
 
-- Portfolio: `/elevator/index.html` on the Vercel site
-- Permanent Pages: enable GitHub Actions Pages when ready (`.github/workflows/pages.yml`)
+Open `index.html` in a browser. There is nothing to build or install.
 
-## Features
+- **Simple view** asks one question: at this time of day, where should free elevators wait?
+- **Advanced mode** (`index.html?mode=advanced`) adds building settings, call assignment, a side-by-side comparison and a batch of up to 200 runs.
 
-1. Parking strategies: Stay / Lobby / Mid / Spread / Demand / **Optimized** (p-median, Gurobi)
-2. **Fixed scenario seed** — same passenger stream across runs
-3. **Compare all** — headless strategy table on one scenario (browser-side, instant)
-4. Apartment traffic: morning / evening / midday + interfloor %
-5. Building view: **Out** (alighted) · shafts · **Hall** (waiting), hover tooltips
-6. Collective / SCAN boarding — finish one direction before reversing (e.g. down calls 7→6→4→3→1)
-7. Metrics: avg/max wait (ticks), empty travel (floors), **IdleFrac** (saturation), ticks, completed
-8. **Batch N** — Monte Carlo over many seeds; CSV log + summary ranking
-9. Controls split into **Policy** (parking; future zoning) vs **Environment** (building/traffic/seed) vs **Playback**
-10. **[Operational insight tree](INSIGHTS.md)** — parking vs zoning, IdleFrac, sticky dispatch, Batch (each with an example)
+## Reproduce the results
 
-## Strategy catalog
+Needs Node 18 or newer. Python 3.9 or newer only for the best floors.
 
-There is **no universal optimal parking strategy**. Like airplane boarding methods (WilMA, back-to-front, random), elevator idle placement is a catalog of policies whose ranking depends on traffic regime.
+```bash
+npm run weekday       # the table above, about a minute       -> benchmarks/weekday-n100/
+npm run sensitivity   # 18 other buildings and assumptions    -> benchmarks/sensitivity/
+npm run spots         # best waiting floors                   -> data/optimized-parking.json
+npm run chart         # the chart in the write-up             -> charts/
+```
 
-### Baselines in this demo
+## Waiting rules
 
-| Strategy | Idle cars go to… | Typical fit |
-| --- | --- | --- |
-| **Stay** | Last stop (no reposition) | Reactive baseline; cheap empty travel |
-| **Lobby** | Floor 1 | Up-peak / evening ingress |
-| **Mid** | Building midpoint | Generic compromise |
-| **Spread** | Even home floors along the shaft | Down-peak / egress — cover upper arrivals |
-| **Demand** | Recent call-heat floors (spread coverage) | Adaptive heuristic toward busy landings |
-| **Optimized** | p-median floors for the current period and idle-car count k ([INSIGHTS §5](INSIGHTS.md#5-optimized-parking-p-median-gurobi)) | Morning / midday; regenerate with `tools/optimize_parking.py` |
+| Rule | Idle elevators go to |
+| --- | --- |
+| Stay | Nowhere. They wait where they stopped |
+| Lobby | Floor 1 |
+| Mid | The middle floor |
+| Spread | Each has its own floor, spaced evenly |
+| **Cover** | The nearest free spot out of a fixed set, one of them the lobby. For 20 floors and 4 elevators: 1, 6, 11 and 17 |
+| Demand | Floors with recent calls |
+| Optimized | The best spots for the number of elevators that are free right now, worked out again at every change |
 
-### Research / industry directions (not all coded)
+The spots for Cover and Optimized come from an optimization model (p-median): choose the floors that make the nearest elevator as close as possible to the next call. See [INSIGHTS.md](INSIGHTS.md#the-optimization-model).
 
-| Approach | Idea | Notes |
-| --- | --- | --- |
-| Arrival-probability parking | Park proportional to expected origin mass (INC/INT/OUT weighted) | Generalizes lobby vs spread by traffic mix |
-| MDP / DP lobby count | How *many* cars to keep at lobby in up-peak | Rate- and height-dependent (MERL-style) |
-| Proactive standby score | Balance expected wait vs energy to choose standby floors | Complements any dispatcher |
-| **Service zoning** | Odd/even or low/high banks | Dominates when saturated — cars rarely park |
+## How the simulator works
 
-Modern practice is **regime-aware**: park under light/medium idle time; **zone** when the bank is always busy. Use **Batch N** to rank baselines over many seeds for a fixed traffic setting.
+- One step is one floor of travel, about 1.6 seconds. A stop costs 5 steps, about 8 seconds.
+- **Traffic** is measured: how many people ride, and where they start, for every 15 minutes of a weekday in four apartment buildings. Source and columns are in [data/README.md](data/README.md).
+- Elevators finish one direction before turning around, and pick up people going the same way.
+- A call goes to the elevator with the lowest cost: distance, plus penalties for load, direction and work in hand. It keeps the call, or with **Reassign** the choice is made again at every step.
 
-## Traffic parameters
+## Limits
 
-These three knobs shape the **passenger OD stream** (with the scenario seed). Changing any of them regenerates the scenario.
+This is a simulation, not a real building. The traffic is an average of four buildings, none of them in Canada. Travel and stop times are assumptions, and real controllers assign calls in smarter ways. Use it to compare rules, not to predict seconds.
 
-### Traffic period
+## Credits
 
-Chooses **where trips start** (origin mix). Destinations still follow apartment rules (lobby ↔ upper, plus interfloor).
-
-| Period | Origin mix (approx.) | Typical story |
-| --- | --- | --- |
-| **Morning egress** | ~90% upper floors, ~10% lobby | Residents leave for work |
-| **Evening ingress** | ~90% lobby, ~10% upper | Residents come home |
-| **Midday / off-peak** | ~45% lobby, ~55% upper | Mixed daytime traffic |
-
-### Arrival rate
-
-Per-tick probability that **one new passenger** appears (Bernoulli trial). Default **15%** ≈ one arrival every ~6.7 ticks on average. At most one arrival per tick. This is a discrete-time stand-in for a Poisson arrival process; it is **not** exponential inter-arrival sampling.
-
-Higher rate → denser hall calls and more contention between cars.
-
-### Interfloor trips
-
-When a trip starts on an **upper floor**, this is the chance the destination is **another upper floor** instead of the lobby. Default **10%**.
-
-- Lobby origins always go to an upper floor (apartment ingress).
-- Upper origins: `(1 − interfloor%)` → lobby, `interfloor%` → other residential floor.
-
-Use a low value for “mostly go downstairs / come home”; raise it to stress mid-building stops.
-
-## Insights (summary)
-
-Canonical wrap-up: **[INSIGHTS.md](INSIGHTS.md)** · **[한국어](INSIGHTS.ko.md)** — takeaways, limitations, Batch A/B, scope freeze.
-
-Regime evidence (evening / morning / midday / saturated): **[benchmarks/REGIME.md](benchmarks/REGIME.md)** — `npm run batch:morning` · `npm run batch:midday` · `npm run batch:higharrival`.
-
-Demo UX: **simple view** by default (answer card + plain labels); **Advanced mode** adds the suggested path (Compare → Batch), Environment **regime presets** (Evening / Morning / Midday / High arrival), and IdleFrac + Stay−best gap on Compare/Batch results.
-
-1. **No universal parking winner** — evening Lobby, morning Optimized (p-median) then Spread; gaps collapse when IdleFrac is saturated.
-2. **IdleFrac** tells parking-sensitive vs saturated (then zoning, not parking).
-3. **Dispatch ≠ parking** — SCAN / same-dir boarding under the hood; sticky orphans vs reassign thrash (Mid worse on N=100).
-4. **Batch before/after** one Policy change; stop before over-processing dispatch.
-
-**Limitations:** synthetic Bernoulli arrivals, tick abstraction, distance+load cost (not group ETA), no real-building calibration — see INSIGHTS.
-
-### When parking matters
-
-Parking strategies matter when cars spend time **idle**. **IdleFrac** = IDLE|PARKING car-ticks / (ticks × elevators): ≥25% parking-sensitive, &lt;10% saturated. Raise arrival → Compare-all gaps and IdleFrac often fall.
-
-### Sticky vs reassign
-
-**Sticky** keeps the first car; **Reassign** rescores each tick. Seed 42 Stay: E1 holds `#76@16` while E3/E4 IDLE@20. Evening Batch N=100: Stay max wait improves under reassign; Mid mean wait worsens — myopic idle steal. Details + table in [INSIGHTS.md](INSIGHTS.md).
-
-### Batch experiment
-
-**Batch N** (default 100) over seeds `base…base+N−1`; CSV + Rank-by. CLI: `npm run batch:sticky` / `batch:reassign`.
-
-## Ideas / later (not in progress)
-
-- Service zoning, arrival-probability parking, MDP lobby count, hall capacity, office OD — only if the portfolio story needs them.
+The page started as a copy of [boarding-sim](https://github.com/codingapple1/boarding-sim), an airplane boarding simulator by codingapple1 (MIT licence). The elevator model, waiting rules and experiments were added here.

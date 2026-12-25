@@ -20,23 +20,26 @@ OD는 **아파트** 가정: 로비↔주거층이 기본, 주거층↔주거층�
 
 ### Traffic period (출발층 믹스)
 
-| 시간대 | 출발 분포 (대략) | 이야기 |
-| --- | --- | --- |
-| **Morning egress** | 상부 ~90% / 로비 ~10% | 출근·외출 |
-| **Evening ingress** | 로비 ~90% / 상부 ~10% | 귀가 |
-| **Midday / off-peak** | 로비 ~45% / 상부 ~55% | 주간 혼재 |
+네 아파트의 실측 평균 (Siikonen 2013, [`data/README.md`](data/README.md)).
+
+| 시간대 | 로비 출발 | 위층 출발 |
+| --- | ---: | ---: |
+| 아침 6–10시 | 20% | 80% |
+| 낮 10–16시 | 40% | 60% |
+| 저녁 16–19:15 | 53% | 47% |
+| 늦은 저녁 19:15–24시 | 71% | 29% |
 
 목적지는 아래 규칙으로 뽑는다 (period와 독립).
 
 ### Arrival rate (도착률)
 
-틱마다 **최대 1명**이 `p = arrivalRate`로 등장하는 Bernoulli 시행. 기본 **15%** → 평균 약 6.7틱에 1명. 연속시간 Poisson의 이산 근사(지수 간격 샘플링은 아님).
+틱마다 **최대 1명**이 `p = arrivalRate`로 등장하는 Bernoulli 시행. 기본 **10%** → 평균 10틱(약 16초)에 1명, 주민 760명의 저녁 평균. 연속시간 Poisson의 이산 근사(지수 간격 샘플링은 아님).
 
 시나리오 길이·혼잡도에 직접 영향. seed와 함께 시나리오 키에 포함.
 
 ### Interfloor trips (층간 통행)
 
-**상부 출발**일 때 목적지가 로비가 아니라 **다른 상부층**일 확률. 기본 **10%**.
+**상부 출발**일 때 목적지가 로비가 아니라 **다른 상부층**일 확률. 시간대별 실측값(4–18%), 저녁 기본 **15%**.
 
 - 로비 출발 → 항상 상부
 - 상부 출발 → `(1 − interfloor%)` 로비, `interfloor%` 다른 주거층
@@ -63,24 +66,14 @@ Collective **SCAN**: 진행 방향과 같은 홀콜만 정차·탑승. 턴어라
 
 컨트롤은 **Policy**(파킹; 이후 zoning) / **Environment**(건물·트래픽·seed) / **Playback**(속도)로 나뉜다.
 
-## Insights (wrap-up)
+## Insights
 
-원본: [`INSIGHTS.md`](INSIGHTS.md) · [`INSIGHTS.ko.md`](INSIGHTS.ko.md) — 포트폴리오용 **스코프 동결**.
+원본: [`INSIGHTS.md`](INSIGHTS.md) · [`INSIGHTS.ko.md`](INSIGHTS.ko.md)
 
-1. 만능 파킹 없음 — 레짐별 Batch / Rank-by
-2. IdleFrac로 parking-sensitive vs saturated (포화 시 zoning)
-3. 파킹 ≠ 홀 배정 — sticky 고아 콜 vs reassign이 Mid mean wait를 악화(근시안 idle steal)
-4. Policy 하나 바꿀 때마다 Batch N=100 before/after
-
-idle-steal 등 dispatch 추가 변형은 하지 않음.
-
-## Insight: 파킹이 먹히는 때
-
-유휴가 있을 때만 파킹이 갈라진다. Arrival↑ → Compare 차이↓·IdleFrac↓ → 포화면 존이 다음 레버. 데모는 파킹만 비교.
-
-## Insight: sticky vs reassign
-
-Sticky 고정 / Reassign 매 틱 재스코어. seed 42 Stay: E1이 `#76@16`, E3/E4 IDLE@20. Evening N=100: Stay max↓, Mid mean↑. 표·스냅샷은 INSIGHTS.
+1. 한 대는 로비, 나머지는 위층에 나눠 두면 모두 로비로 보낼 때보다 대기가 절반이고 이동 거리도 5% 적다
+2. 시간대별로 바꿀 필요가 거의 없다. 설정 하나로 하루 종일 충분하다
+3. 매번 옮기면 1초 더 줄지만 이동 거리가 40% 는다
+4. 로비 출발이 약 70%를 넘거나 엘리베이터가 쉴 틈이 없으면 결론이 깨진다
 
 ## 전략 카탈로그
 
@@ -92,9 +85,11 @@ Sticky 고정 / Reassign 매 틱 재스코어. seed 42 Stay: E1이 `#76@16`, E3/
 | Lobby | 1층 | 상행 피크(귀가) |
 | Mid | 중간층 | 절충 |
 | Spread | 축을 따라 균등 홈 | 하행 피크(출근) |
+| **Cover** | 한 대는 로비, 나머지는 정해진 층. 비어 있는 가장 가까운 자리로 | 하루 종일 (추천) |
 | Demand | call-heat 쪽 | 적응 휴리스틱 |
+| Optimized | 쉬는 대수에 맞춰 매번 다시 배치 | 대기는 가장 짧지만 이동이 많음 |
 
-**Batch N**: seed N개 mean/win-rate·CSV. CLI: `npm run batch:sticky` / `batch:reassign`.
+**Batch N**: seed N개 mean/win-rate·CSV. CLI: `npm run weekday` / `npm run sensitivity` / `npm run batch`.
 
 ## 조절 가능 파라미터
 

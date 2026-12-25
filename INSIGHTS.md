@@ -1,177 +1,81 @@
-# Elevator parking — insight wrap-up
+# Notes on the elevator experiments
 
-Portfolio demo of **where idle cars wait** in an apartment bank, on a **fixed seeded passenger stream**.
-Goal: separate levers, measure with Batch, stop before over-tuning dispatch.
+한국어: [INSIGHTS.ko.md](INSIGHTS.ko.md)
 
-한국어: **[INSIGHTS.ko.md](INSIGHTS.ko.md)**
+## What I found
 
-## Takeaways (read this first)
+1. **One at the lobby, the rest spread out, is the best value.** The average wait is 4.3 seconds, against 8.6 with all of them at the lobby (−50%, ±0.5 points) and 7.9 if they stay where they stopped (−45%). It was better than both on all 100 simulated days.
+2. **It costs no extra travel compared with the lobby rule** (−5%), but 24% more than leaving elevators where they stop.
+3. **Moving elevators at every change is faster but expensive.** It saves one more second and adds 40% more travel.
+4. **One setting works all day.** With 20 floors and 4 elevators, floors 1, 6, 11 and 17 are the best spots whenever at least 14% of trips start at the lobby. Sending all of them to the lobby from 4 pm on makes the day worse: 5.0 seconds instead of 4.3.
+5. **Lobby riders pay a little.** They wait 3.0 seconds instead of 0.7. Riders upstairs wait 5.3 instead of 14.6.
 
-1. **No universal best parking policy.** Evening ingress → Lobby wins mean wait (Batch N=100); Stay is cheap on empty travel but slow. Morning egress → shaft coverage wins: **Optimized** (p-median) first, Spread best baseline; Lobby is last. Rankings flip with traffic — see [`benchmarks/REGIME.md`](benchmarks/REGIME.md).
-2. **Parking needs idle time.** Use **IdleFrac** (IDLE|PARKING car-ticks ÷ ticks×cars). High → parking-sensitive; very low → saturated → next lever is **zoning**, not smarter parking. High-arrival Batch (IdleFrac **5%**): Stay−best wait gap shrinks from **4.63 → 0.90**.
-3. **Parking ≠ hall dispatch.** Sticky nearest-car can leave IDLE cars unused while a loaded car holds a far call (seed 42, `#76@16` on E1 while E3/E4 IDLE@20). Full **reassign** fixes orphans but is myopic — Mid mean wait got *worse* on Batch N=100 (idle cars steal work from productive up-trips).
-4. **Change one Policy knob; Batch N=100 before/after.** Artifacts under [`benchmarks/`](benchmarks/). Don’t optimize on a single replay.
+Full numbers: [`benchmarks/weekday-n100/summary.json`](benchmarks/weekday-n100/summary.json)
 
-Live demo: portfolio `/elevator/`. Reproduce: `npm run batch:sticky` · `npm run batch:reassign` · `npm run batch:morning` · `npm run batch:higharrival`.
+## When it stops being true
 
----
+Change in the average wait and in floors travelled, against sending all elevators to the lobby. 20 weekdays each, from [`benchmarks/sensitivity/cases.csv`](benchmarks/sensitivity/cases.csv).
 
-## Insight / capability tree
+| Case | Wait | Travel |
+| --- | ---: | ---: |
+| 2 elevators, 300 residents | −23% | −4% |
+| 3 elevators, 500 residents | −42% | −6% |
+| 6 elevators, 1,000 residents | −67% | −3% |
+| 12 floors, 2 elevators, 200 residents | −41% | −4% |
+| 40 floors, 6 elevators, 1,200 residents | −55% | −4% |
+| Stops take 3 seconds | −60% | −2% |
+| Stops take 13 seconds | −36% | −7% |
+| People arrive in groups of 1 to 4 | −71% | −25% |
+| Calls reassigned at every step | −49% | −6% |
+| Twice the residents | −17% | −7% |
+| Three times the residents | −4% | −7% |
+| 63% of trips start at the lobby (measured: 43%) | −20% | −15% |
+| **73% of trips start at the lobby** | **+10%** | −18% |
+| **82% of trips start at the lobby** | **+64%** | −21% |
 
-```text
-Environment
-  ├─ Apartment OD (lobby↔home)
-  ├─ Traffic knobs (peak / arrival / interfloor)
-  └─ Fixed scenario seed (fair replay)
-        │
-        ▼
-Measurement
-  ├─ Compare all (one seed × strategies)
-  ├─ Batch N + CSV
-  ├─ Rank-by (avg/max wait, empty, ticks)
-  ├─ IdleFrac + regime chip
-  ├─ Copy debug snapshot
-  └─ Rewind / Compare settings line
-        │
-        ▼
-IdleFrac regime ──► parking-sensitive | mixed | saturated
-        │                         │
-        ▼                         ▼
-Policy: Parking              Policy: Zoning (docs only)
-  Stay·Lobby·Mid·Spread·Demand·Optimized (p-median)
-  panel: Policy | Environment | Playback
-                                  │
-                                  ▼
-                         (not built — next if needed)
-        │
-        └─ orthogonal ──► Hall / service dispatch
-                              ├─ SCAN (finish direction)
-                              ├─ Same-dir board-all on doors
-                              └─ Hall assign: sticky | reassign
-                                        │
-                                        ▼
-                                   Batch A/B evidence
-                                   benchmarks/sticky|reassign-n100-seed42
-                                   + regime: morning|higharrival
-```
+- **Too busy.** When elevators are rarely idle, it hardly matters where they wait.
+- **Almost everyone comes in at the lobby.** Above about 70%, sending all of them down is better. Over a whole day in an apartment building this should not happen, because people who go out also come back.
 
----
+## What changed since the first version
 
-## 1. Parking vs zoning
+The first version (November 2026) said that sending elevators to the lobby cut the evening wait by 74%. That number was calculated correctly, but it did not mean what I thought.
 
-Parking only acts when cars idle. Raise arrival (and keep the bank busy) → strategy gaps shrink and IdleFrac falls → “when always busy, zone not park.”
+- **The traffic was a guess.** I assumed that 90% of evening trips start at the lobby. In the measured buildings it is 53% from 4 pm to 7:15 pm, because many people are going out while others come home.
+- **The comparison was too easy.** 74% was against elevators that never move. Two other rules were within 0.15 seconds of the lobby rule.
+- **One rule in the code was wrong.** An empty elevator already on its way to a rider counted as busy, so a parked one a floor closer could take the call and both lost time. That is why reassigning calls seemed to make waits longer. With the rule fixed, reassigning makes them about 7–10% shorter.
+- **The "high arrival" case had no meaning.** More people arrived than the elevators could carry, so the average wait depended only on how long the run was.
 
-| Regime | IdleFrac | Stay−best avgWait gap | 1st by avgWait |
-| --- | ---: | ---: | --- |
-| Evening (arr 15%, target 80) | 54% | 4.63 | Lobby |
-| Morning (arr 15%, target 80) | 50% | 4.83 | Optimized (Spread best baseline) |
-| High arrival (arr 90%, target 200) | **5%** | **0.90** | Mid (≈ tied pack) |
+The old results are in the git history before December 2026.
 
-Full table: [`benchmarks/REGIME.md`](benchmarks/REGIME.md).
+## The optimization model
 
-Demo still isolates **parking** only. Zoning stays a documented next lever, not coded.
-
-## 2. IdleFrac
-
-`IdleFrac = (IDLE|PARKING car-ticks) / (ticks × elevators)` — diagnostic, not Rank-by objective.
-
-| IdleFrac | Regime |
-| --- | --- |
-| ≥ 25% | parking-sensitive |
-| 10–25% | mixed |
-| &lt; 10% | saturated |
-
-Example: Stay / evening / seed 42 mid-run → ~62% idle with cars parked high — parking-sensitive.
-
-## 3. Sticky vs reassign (+ service rules)
-
-**Service layer (shipped, not a Rank-by objective):** SCAN finishes one direction before reversing; when doors open, all same-direction waiters at that floor may board. These make collective behavior believable before parking/dispatch experiments.
-
-**Sticky:** assign once at arrival. **Reassign:** clear waiting hall assignments each tick and rescore.
-
-Sticky pathology (seed 42, Stay, evening, ~tick 650) — caught via Copy debug:
+`tools/optimize_parking.py` solves a **p-median** problem for every building height, number of free elevators and time of day.
 
 ```text
-E1 MOVING ↑ load 4  pickup #76 @16→L1
-E3 IDLE @20
-E4 IDLE @20
+w_i   = chance that the next call comes from floor i
+        (a measured share at the lobby, the rest spread evenly upstairs)
+y_j   ∈ {0,1}  an elevator waits at floor j
+x_ij  ∈ [0,1]  calls from floor i are served from floor j
+
+min   Σ_i Σ_j  w_i · |i − j| · x_ij      expected floors from the nearest elevator to the next call
+s.t.  Σ_j x_ij = 1       for all i        every floor is served
+      x_ij ≤ y_j         for all i, j     only from a floor where an elevator waits
+      Σ_j y_j = k                         k elevators
 ```
 
-Closer IDLE never steals under sticky. SCAN delays opposite-direction boarding further.
+It can run as an integer program in Gurobi or as an exact dynamic program that needs no licence. The table in this version was made with the dynamic program. I checked that method against the first version's Gurobi table: the optimum is the same in all 792 cases (`python tools/optimize_parking.py --compare <old table>`).
 
-Batch N=100, seeds 42…141, default evening Environment ([COMPARE](benchmarks/COMPARE.md)):
+Two rules use the result:
 
-| Strategy | Sticky wait | Reassign wait | Sticky max | Reassign max |
-| --- | ---: | ---: | ---: | ---: |
-| Lobby | 1.60 | 1.66 | 18.1 | 16.6 |
-| Mid | 4.17 | **5.02** | 12.8 | 17.1 |
-| Stay | 6.23 | 6.04 | 29.5 | **24.3** |
+- **Cover** uses one set of spots all day, one per elevator. A free elevator goes to the nearest spot that no other free elevator holds.
+- **Optimized** solves for the number of elevators that are free right now, and moves them again each time one becomes busy or free. That is where the extra travel comes from.
 
-Reassign helps Stay’s long tail; Mid loses because empty mid cars greedily steal calls that ascending cars would have served en route (more empty travel). Cost is distance + load + light direction terms — not group ETA.
+## Limits
 
-**Stopped here:** no idle-steal / margin variants.
+- **Simulation only.** Nobody has tried this in a real building here.
+- **Averages of four buildings**, in Finland, France, Singapore and Hong Kong. A Toronto condo may differ.
+- **Times are simple.** 1.6 seconds a floor and 8 seconds a stop, with no acceleration and no doors held open. Real waits are longer, so compare the rules, not the seconds.
+- **Calls are assigned with a simple cost**, not with predicted arrival times as in modern controllers.
+- **Floors travelled are not electricity.** A full elevator going down can use less than an empty one.
 
-## 4. Strategy catalog + Batch
-
-Baselines: Stay / Lobby / Mid / Spread / Demand. Batch N + Rank-by answers “who wins *this* regime?” — not a global optimum.
-
-Policy vs Environment vs Playback panels keep future zoning in the right place without building it yet.
-
-## 5. Optimized parking (p-median, Gurobi)
-
-`tools/optimize_parking.py` solves a **p-median** model offline in gurobipy; the simulator looks the answer up at run time (`data/optimized-parking.json`).
-
-**Model** — for each traffic period, height *F* and number of idle cars *k*:
-
-```text
-w_i   = P(next call originates at floor i)        — exactly pickOrigin():
-        lobby share p (morning .10 / evening .90 / midday .45), rest uniform over 2..F
-y_j   ∈ {0,1}  park a car at floor j
-x_ij  ∈ [0,1]  origin i served by the car parked at j
-
-min   Σ_i Σ_j  w_i · |i − j| · x_ij          expected floors from nearest parked car to the next call
-s.t.  Σ_j x_ij = 1           ∀ i              every origin is covered
-      x_ij ≤ y_j             ∀ i, j           only by an open parking floor
-      Σ_j y_j = k                             k idle cars
-```
-
-Solved for all UI settings (3 periods × F 8–40 × k 1–8 = 792 MIPs, ~5 s); each matches an exact 1-D DP. Example, F=20, k=4: morning `[2, 7, 13, 18]`, evening `[1, 6, 11, 17]`, midday `[1, 7, 12, 18]`.
-
-**Runtime rule:** k = cars currently IDLE|PARKING. Sort those cars and the k floors, match in order (min-travel matching on a line; no target swapping).
-
-Batch N=100, seeds 42…141, sticky, 20F · 4 cars · arrival 15%:
-
-| Period | Optimized avgWait | Best baseline | Optimized rank |
-| --- | ---: | --- | ---: |
-| Morning | **3.69** | Spread 4.36 | 1 |
-| Midday | **2.74** | Spread 3.18 | 1 |
-| Evening | 1.75 | Lobby 1.60 | 3 (best max wait 13.7 vs 18.1) |
-| High arrival (90%) | 34.44 | Mid 34.43 | ≈ tie (saturated) |
-
-Why evening loses: p-median optimizes distance to the **next** call only. With 90% lobby origins, Lobby stacks every idle car at L1 and absorbs *bursts*; p-median keeps one car there and spreads the rest for upper-floor coverage — better tail, slightly worse mean. A queueing-aware objective (or k-dependent lobby count, the MDP direction) is the next step. Optimized also spends the most empty travel — it rebalances whenever k changes.
-
-Regenerate: `.venv/bin/python tools/optimize_parking.py` (writes the JSON plus a `.js` mirror so `index.html` still works over `file://`).
-
----
-
-## Limitations
-
-This is a **synthetic decision lab**, not a calibrated elevator controller study.
-
-- Arrivals are Bernoulli (at most one passenger per tick), not fitted building logs.
-- Time is discrete ticks; dwell/capacity are simplified knobs.
-- Hall cost is distance + load + light direction terms — **not** group ETA / destination control.
-- No empirical OD, door times, or energy from a real bank → do **not** treat rankings as a building recommendation.
-- Batch **winRate** can sum above 100% because ties count for every tied strategy.
-
-Use it to practice **lever separation, fair A/B, and regime diagnostics**. For real ops: calibrate arrival/OD/dwell first, then reuse the same Batch frame.
-
----
-
-## Scope freeze
-
-| In | Out (on purpose) |
-| --- | --- |
-| Tree above + Batch A/B + regime sensitivity + Copy debug | idle-steal tuning, zoning code, office OD, energy, MDP lobby count |
-
-Further work only if a new question needs it, not to gain a few more points on the score.
+**Next step:** a week of call logs from one real building. The share of trips that start at the lobby would show whether the result applies there.

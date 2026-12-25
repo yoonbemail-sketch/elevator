@@ -4,41 +4,62 @@
  */
 
 const LOBBY = 1;
-const STRATEGIES = ['stay', 'lobby', 'mid', 'spread', 'demand', 'optimized'];
+const STRATEGIES = ['stay', 'lobby', 'mid', 'spread', 'cover', 'demand', 'optimized'];
 const STRATEGY_LABELS = {
     stay: 'Stay',
     lobby: 'Lobby',
     mid: 'Mid',
     spread: 'Spread',
+    cover: 'Cover',
     demand: 'Demand',
     optimized: 'Optimized',
 };
 
-/** Environment presets matching benchmarks/REGIME.md Batch evidence */
+/**
+ * Where trips start, by time of day. Averages of four apartment buildings measured by
+ * M.-L. Siikonen (KONE), "Traffic Patterns in Hotels and Residential Buildings" (2013),
+ * Appendix 1, weighted by how busy each 15 minutes is. See data/traffic-profile.csv.
+ *   lobby      share of all trips that start at the lobby
+ *   interfloor share of the trips that start upstairs and end on another upper floor
+ */
+const TRAFFIC_MIX = {
+    morning: { lobby: 0.20, interfloor: 0.04 }, // 6:00-10:00
+    midday: { lobby: 0.40, interfloor: 0.18 },  // 10:00-16:00
+    evening: { lobby: 0.53, interfloor: 0.15 }, // 16:00-19:15
+    late: { lobby: 0.71, interfloor: 0.10 },    // 19:15-24:00
+};
+
+/** One step = one floor of travel. 20 floors at about 1.9 m/s is roughly 1.6 seconds a floor. */
+const STEP_SECONDS = 1.6;
+
+/**
+ * Environment presets. Arrival rates are the measured average for about 760 residents
+ * (the study's Hong Kong building), except "higharrival", which is a stress test.
+ */
 const REGIME_PRESETS = {
     evening: {
         peakMode: 'evening',
-        arrivalRate: 0.15,
+        arrivalRate: 0.10,
         targetPassengers: 80,
-        interfloorRate: 0.10,
+        interfloorRate: TRAFFIC_MIX.evening.interfloor,
     },
     morning: {
         peakMode: 'morning',
-        arrivalRate: 0.15,
+        arrivalRate: 0.08,
         targetPassengers: 80,
-        interfloorRate: 0.10,
+        interfloorRate: TRAFFIC_MIX.morning.interfloor,
     },
     midday: {
         peakMode: 'midday',
-        arrivalRate: 0.15,
+        arrivalRate: 0.07,
         targetPassengers: 80,
-        interfloorRate: 0.10,
+        interfloorRate: TRAFFIC_MIX.midday.interfloor,
     },
     higharrival: {
         peakMode: 'evening',
         arrivalRate: 0.90,
         targetPassengers: 200,
-        interfloorRate: 0.10,
+        interfloorRate: TRAFFIC_MIX.evening.interfloor,
     },
 };
 
@@ -49,43 +70,35 @@ const SIMPLE_PRESETS = ['evening', 'morning', 'midday'];
 
 /** Plain-language strategy descriptions shown under the picker in simple view */
 const STRATEGY_SIMPLE_DESC = {
-    stay: 'Free elevators don’t move. No wasted trips, but they are often far from the next person.',
-    lobby: 'Every free elevator returns to the ground floor. Great when most people arrive from outside.',
+    stay: 'Free elevators don’t move. No extra trips, but they are often far from the next person.',
+    lobby: 'Every free elevator returns to the ground floor. Good for people coming in, slow for everyone upstairs.',
     mid: 'Free elevators wait halfway up, so no floor is ever too far away.',
     spread: 'Each elevator has its own home floor, spaced evenly up the building.',
+    cover: 'One waits at the lobby and the others at set floors upstairs. A free elevator goes to the nearest spot that isn’t taken.',
     demand: 'Free elevators head toward floors where people called recently.',
-    optimized: 'A math model picks the spots closest to where the next person is likely to be, for this time of day and number of free elevators.',
-};
-
-/** How the answer card names the winning strategy */
-const STRATEGY_ANSWER_PHRASE = {
-    lobby: 'Sending free elevators back to the lobby',
-    optimized: 'Parking free elevators at smart spots',
-    spread: 'Spreading free elevators out evenly',
-    mid: 'Keeping free elevators in the middle',
-    demand: 'Following recent calls',
+    optimized: 'A math model moves the free elevators every time one becomes busy or free. The shortest waits, but the elevators travel much further.',
 };
 
 /**
- * Answer card numbers: Batch N=100, seeds 42…141, sticky, 20F · 4 cars · arrival 15% · target 80.
- * Sources: benchmarks/sticky-n100-seed42 (evening), morning-n100-seed42, midday-n100-seed42.
+ * Answer card numbers, in seconds: 100 simulated weekdays, 20 floors, 4 elevators, about 760 residents.
+ * Source: benchmarks/weekday-n100/summary.json (npm run weekday).
  */
 const SIMPLE_ANSWERS = {
-    evening: { kicker: 'Evening · most people are coming home', best: 'lobby', bestWait: 1.60, stayWait: 6.23 },
-    morning: { kicker: 'Morning · most people are heading out', best: 'optimized', bestWait: 3.69, stayWait: 8.52 },
-    midday: { kicker: 'Midday · a mix of both', best: 'optimized', bestWait: 2.74, stayWait: 3.76 },
+    morning: { kicker: 'Morning, 6 to 10 · most people are heading out', cover: 5.31, lobby: 13.22, stay: 11.45 },
+    midday: { kicker: 'Daytime, 10 to 4 · people come and go', cover: 3.62, lobby: 8.81, stay: 6.48 },
+    evening: { kicker: 'Evening, 4 to 7:15 · about half are coming home, most others are going out', cover: 5.20, lobby: 7.00, stay: 7.03 },
 };
 
 let floors = 20;
 let elevatorCount = 4;
 let capacity = 8;
-let arrivalRate = 0.15;
+let arrivalRate = 0.10;
 let peakMode = 'evening';
 let parkingStrategy = 'stay';
 /** sticky = assign once; reassign = rescore all waiting hall calls each tick */
 let hallDispatch = 'sticky';
-let interfloorRate = 0.10;
-let doorDwell = 2;
+let interfloorRate = 0.15;
+let doorDwell = 5;
 let targetPassengers = 80;
 let tickDelay = 100;
 let scenarioSeed = 42;
@@ -97,6 +110,10 @@ let waiting = [];
 let alighted = [];
 let completedWaits = [];
 let emptyTravel = 0;
+/** Every floor moved, with or without riders */
+let totalTravel = 0;
+/** Optional plan for a whole day: tick -> { period, strategy }. Headless runs only. */
+let dayPlan = null;
 /** Elevator-ticks spent in IDLE or PARKING (saturation inverse) */
 let idleCarTicks = 0;
 let completedCount = 0;
@@ -183,13 +200,8 @@ function pickDest(origin) {
 }
 
 function pickOrigin() {
-    if (peakMode === 'morning') {
-        return rand() < 0.9 ? randInt(2, floors) : LOBBY;
-    }
-    if (peakMode === 'evening') {
-        return rand() < 0.9 ? LOBBY : randInt(2, floors);
-    }
-    return rand() < 0.45 ? LOBBY : randInt(2, floors);
+    const mix = TRAFFIC_MIX[peakMode] || TRAFFIC_MIX.midday;
+    return rand() < mix.lobby ? LOBBY : randInt(2, floors);
 }
 
 function trafficScenarioKey() {
@@ -245,19 +257,51 @@ function homeFloorFor(index) {
 }
 
 /**
- * Optimized parking: p-median floors precomputed by tools/optimize_parking.py
+ * Best waiting floors: p-median solutions from tools/optimize_parking.py
  * (data/optimized-parking.json, mirrored to .js so file:// works).
- * Table lookup: solutions[peakMode][floors][k] → k sorted parking floors.
+ * Table lookup: solutions[period][floors][k] → k sorted floors. "allday" uses the whole day's mix.
  */
 let optimizedDataWarned = false;
 
-function optimizedParkingSlots(k) {
+function bestFloors(period, k) {
     const data = globalThis.OPTIMIZED_PARKING_DATA;
-    const byFloors = data && data.solutions && data.solutions[peakMode]
-        ? data.solutions[peakMode][String(floors)]
+    const byFloors = data && data.solutions && data.solutions[period]
+        ? data.solutions[period][String(floors)]
         : null;
     const entry = byFloors ? byFloors[String(Math.min(k, floors))] : null;
+    if (!entry && !optimizedDataWarned) {
+        optimizedDataWarned = true;
+        console.warn('No best-floor table for this setting — using evenly spaced homes. Run tools/optimize_parking.py.');
+    }
     return entry ? entry.floors : null;
+}
+
+function currentPeriod() {
+    return dayPlan ? dayPlan(tickCount).period : peakMode;
+}
+
+/**
+ * Cover: one set of waiting floors for the whole day, one per car, the lowest being the lobby.
+ * A free car goes to the nearest floor of the set that no other free car holds or is heading to.
+ */
+function coverParkingFloor(elev) {
+    const spots = (bestFloors('allday', elevatorCount) || elevators.map(e => e.homeFloor)).slice();
+    for (const other of elevators) {
+        if (other === elev || (other.state !== 'IDLE' && other.state !== 'PARKING')) continue;
+        const held = other.state === 'PARKING' ? other.parkingTarget : other.floor;
+        const i = spots.indexOf(held);
+        if (i >= 0) spots.splice(i, 1);
+    }
+    let best = elev.floor;
+    let bestDist = Infinity;
+    for (const f of spots) {
+        const dist = Math.abs(f - elev.floor);
+        if (dist < bestDist) {
+            bestDist = dist;
+            best = f;
+        }
+    }
+    return best;
 }
 
 /**
@@ -267,14 +311,8 @@ function optimizedParkingSlots(k) {
  */
 function optimizedParkingFloor(elev) {
     const idle = elevators.filter(e => e === elev || e.state === 'IDLE' || e.state === 'PARKING');
-    const slots = optimizedParkingSlots(idle.length);
-    if (!slots || !slots.length) {
-        if (!optimizedDataWarned) {
-            optimizedDataWarned = true;
-            console.warn('Optimized parking table missing for this setting — falling back to Spread homes. Run tools/optimize_parking.py.');
-        }
-        return elev.homeFloor;
-    }
+    const slots = bestFloors(currentPeriod(), idle.length);
+    if (!slots || !slots.length) return elev.homeFloor;
     idle.sort((a, b) => a.floor - b.floor || a.id - b.id);
     const idx = idle.indexOf(elev);
     return slots[Math.min(idx, slots.length - 1)];
@@ -284,6 +322,8 @@ function parkingFloorFor(elev) {
     switch (parkingStrategy) {
         case 'optimized':
             return optimizedParkingFloor(elev);
+        case 'cover':
+            return coverParkingFloor(elev);
         case 'lobby':
             return LOBBY;
         case 'mid':
@@ -339,7 +379,9 @@ function costToServe(elev, passenger) {
         else if (passenger.dir !== elev.dir) dirPenalty = 3;
     }
     if (elev.load() >= capacity) return Infinity;
-    const busyPenalty = elev.state === 'PARKING' || elev.state === 'IDLE' ? 0 : 2;
+    // Busy = it has someone to carry or pick up. An empty car already on its way to this very
+    // passenger is not busy, so a parked car one floor closer must not take the call from it.
+    const busyPenalty = hasWork(elev) ? 2 : 0;
     return dist + loadPenalty + doorPenalty + dirPenalty + busyPenalty;
 }
 
@@ -470,6 +512,8 @@ function openDoors(elev) {
                 origin: p.origin,
                 dest: p.dest,
                 floor: elev.floor,
+                arriveTick: p.arriveTick,
+                boardTick: p.boardTick,
                 alightTick: tickCount,
             });
         } else {
@@ -551,6 +595,7 @@ function stepElevator(elev) {
         } else {
             elev.floor += elev.parkingTarget > elev.floor ? 1 : -1;
             emptyTravel++;
+            totalTravel++;
             return;
         }
     }
@@ -586,6 +631,7 @@ function stepElevator(elev) {
 
     elev.dir = dir;
     elev.floor += dir;
+    totalTravel++;
     if (elev.passengers.length === 0) emptyTravel++;
 
     if (shouldStopAtFloor(elev)) {
@@ -595,6 +641,7 @@ function stepElevator(elev) {
 
 function simTick() {
     tickCount++;
+    if (dayPlan) parkingStrategy = dayPlan(tickCount).strategy || parkingStrategy;
     releaseArrivals();
     decayHeat();
     assignCalls();
@@ -624,6 +671,7 @@ function resetRuntimeState() {
     waiting = [];
     completedWaits = [];
     emptyTravel = 0;
+    totalTravel = 0;
     idleCarTicks = 0;
     completedCount = 0;
     callHeat = {};
@@ -980,6 +1028,7 @@ function snapshotMetrics() {
         avgWait: avg(completedWaits),
         maxWait: completedWaits.length ? Math.max(...completedWaits) : 0,
         emptyTravel,
+        totalTravel,
         idleCarTicks,
         idleFrac,
         ticks: tickCount,
@@ -989,9 +1038,12 @@ function snapshotMetrics() {
 
 function updateDashboard() {
     const m = snapshotMetrics();
-    const unit = isSimpleMode() ? ' s' : '';
-    document.getElementById('stat-avg-wait').textContent = (m.avgWait ? m.avgWait.toFixed(1) : '0') + unit;
-    document.getElementById('stat-max-wait').textContent = String(m.maxWait) + unit;
+    const simple = isSimpleMode();
+    const avgShown = simple ? m.avgWait * STEP_SECONDS : m.avgWait;
+    const maxShown = simple ? Math.round(m.maxWait * STEP_SECONDS) : m.maxWait;
+    const unit = simple ? ' s' : '';
+    document.getElementById('stat-avg-wait').textContent = (avgShown ? avgShown.toFixed(1) : '0') + unit;
+    document.getElementById('stat-max-wait').textContent = String(maxShown) + unit;
     document.getElementById('stat-completed').textContent = `${m.completed} / ${targetPassengers}`;
     document.getElementById('stat-empty').textContent = String(m.emptyTravel);
     const idleEl = document.getElementById('stat-idle-frac');
@@ -1243,20 +1295,21 @@ function refreshSimpleCopy() {
     if (desc) desc.textContent = STRATEGY_SIMPLE_DESC[parkingStrategy] || '';
 
     const a = SIMPLE_ANSWERS[peakMode] || SIMPLE_ANSWERS.evening;
-    const pct = Math.round((1 - a.bestWait / a.stayWait) * 100);
+    const pct = Math.round((1 - a.cover / a.lobby) * 100);
     const set = (id, text) => {
         const el = document.getElementById(id);
         if (el) el.textContent = text;
     };
     set('answer-kicker', a.kicker);
-    set('answer-headline', `${STRATEGY_ANSWER_PHRASE[a.best]} cuts the average wait by ${pct}%.`);
+    set('answer-headline', `Keep one elevator at the lobby and spread out the rest: ${pct}% less waiting than sending them all down.`);
     set(
         'answer-detail',
-        `${a.bestWait.toFixed(1)} s vs ${a.stayWait.toFixed(1)} s when they stay where they stopped, ` +
-        'averaged over 100 simulated runs in a 20-floor building with 4 elevators.'
+        `${a.cover.toFixed(1)} s on average, against ${a.lobby.toFixed(1)} s with all of them at the lobby and ` +
+        `${a.stay.toFixed(1)} s if they stay where they stopped. ` +
+        '100 simulated weekdays, 20 floors, 4 elevators.'
     );
     const tryBtn = document.getElementById('btn-answer-try');
-    if (tryBtn) tryBtn.dataset.strategy = a.best;
+    if (tryBtn) tryBtn.dataset.strategy = 'cover';
 }
 
 function applyUiMode(mode, { persist = true } = {}) {
@@ -2052,7 +2105,7 @@ try {
     document.documentElement.classList.add('embed');
 }
 
-/** Headless API for CLI benchmarks (linkedom / Node). */
+/** Headless API for CLI benchmarks (Node, see tools/sim-loader.mjs). */
 globalThis.ElevatorSim = {
     STRATEGIES,
     STRATEGY_LABELS,
@@ -2113,6 +2166,18 @@ globalThis.ElevatorSim = {
             if (el) el.value = String(scenarioSeed);
         }
         scenarioKey = '';
+    },
+    STEP_SECONDS,
+    /** Run one strategy on a given list of trips ({ tick, origin, dest }), e.g. a whole weekday. */
+    runScenario({ strategy, trips, plan = null }) {
+        stopSim();
+        scenario = trips;
+        targetPassengers = trips.length;
+        dayPlan = plan;
+        const m = runHeadless(strategy);
+        dayPlan = null;
+        scenarioKey = '';
+        return { ...m, riders: alighted.map(p => ({ origin: p.origin, arriveTick: p.arriveTick, wait: p.boardTick - p.arriveTick })) };
     },
     runBatchSync({ n = 100, baseSeed = 42 } = {}) {
         stopSim();

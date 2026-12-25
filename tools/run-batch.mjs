@@ -1,17 +1,12 @@
 #!/usr/bin/env node
 /**
- * Headless Batch N runner for before/after dispatch benchmarks.
- * Usage:
- *   node tools/run-batch.mjs --dispatch sticky --n 100 --seed 42 --out benchmarks/sticky-n100
- *   node tools/run-batch.mjs --dispatch reassign --n 100 --seed 42 --out benchmarks/reassign-n100
+ * The page's Batch button from the command line: many seeds, one traffic setting.
+ * For the results in the README, see tools/run-weekday.mjs.
+ *   node tools/run-batch.mjs --peak evening --n 100 --seed 42 --out benchmarks/my-run
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import { parseHTML } from 'linkedom';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const root = path.resolve(__dirname, '..');
+import { loadSim, root } from './sim-loader.mjs';
 
 function parseArgs(argv) {
     const opts = {
@@ -19,12 +14,12 @@ function parseArgs(argv) {
         n: 100,
         seed: 42,
         peak: 'evening',
-        arrival: 0.15,
-        interfloor: 0.10,
+        arrival: 0.10,
+        interfloor: 0.15,
         floors: 20,
         elevators: 4,
         capacity: 8,
-        dwell: 2,
+        dwell: 5,
         target: 80,
         out: null,
     };
@@ -48,26 +43,6 @@ function parseArgs(argv) {
         opts.out = path.join('benchmarks', `${opts.dispatch}-n${opts.n}-seed${opts.seed}`);
     }
     return opts;
-}
-
-function loadSim() {
-    const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
-    const { window, document } = parseHTML(html);
-    globalThis.window = window;
-    globalThis.document = document;
-    const nav = { clipboard: null };
-    // Optimized parking table (browser loads the .js mirror via <script>)
-    const optPath = path.join(root, 'data', 'optimized-parking.json');
-    if (fs.existsSync(optPath)) {
-        globalThis.OPTIMIZED_PARKING_DATA = JSON.parse(fs.readFileSync(optPath, 'utf8'));
-    } else {
-        console.error('warn: data/optimized-parking.json missing — run tools/optimize_parking.py');
-    }
-    // Classic script expects browser globals
-    const code = fs.readFileSync(path.join(root, 'script.js'), 'utf8');
-    // eslint-disable-next-line no-new-func
-    const run = new Function('window', 'document', 'navigator', 'globalThis', code + '\nreturn globalThis.ElevatorSim;');
-    return run(window, document, nav, globalThis);
 }
 
 function main() {
