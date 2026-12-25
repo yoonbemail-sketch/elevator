@@ -12,6 +12,8 @@ Average wait in seconds, 100 simulated weekdays:
 | 20 | 11.1 | **8.5** | 8.5 | 8.6 |
 | 30 | 10.8 | **8.4** | 8.4 | 8.7 |
 
+**Why it works:** the lobby has the most calls, and the middle floor is closest to all the others. A higher floor looks better while both elevators are in place, but it is too far from the lobby when the other one is busy.
+
 The elevators also travel 3–4% less than with both at the lobby. The rule stops working when about 70% of a day's trips start at the lobby. In four measured buildings it was 43%.
 
 [Live demo](https://yoonlee.dev/elevator/index.html) · [Report](https://yoonlee.dev/blog/elevator-parking-simulator) · [Notes](INSIGHTS.md) · [한국어 노트](INSIGHTS.ko.md)
@@ -29,7 +31,7 @@ Needs Node 18 or newer. Python 3.9 or newer only for the model's floors.
 
 ```bash
 npm run placements    # every pair of floors, five buildings  -> benchmarks/placements/   (about 10 minutes)
-npm run why           # why the model does no better          -> benchmarks/placements/why.csv
+npm run why           # why the rule works, by hand and simulated -> benchmarks/placements/
 npm run weekday       # 100 weekdays, 2 and 4 elevators       -> benchmarks/two-elevators/, four-elevators/
 npm run sensitivity   # 16 changes to the building            -> benchmarks/sensitivity/
 npm run model         # the optimization model's floors       -> data/optimized-parking.json
