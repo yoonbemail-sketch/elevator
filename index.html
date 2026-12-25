@@ -20,8 +20,8 @@
         var m = 'simple';
         try {
           var q = new URLSearchParams(location.search).get('mode');
-          var saved = localStorage.getItem('elevator.uiMode');
-          m = (q === 'advanced' || q === 'simple') ? q : (saved === 'advanced' ? 'advanced' : 'simple');
+          m = (q === 'advanced' || q === 'simple') ? q
+            : (localStorage.getItem('elevator.uiMode') === 'advanced' ? 'advanced' : 'simple');
         } catch (e) { /* storage blocked: keep simple */ }
         document.documentElement.setAttribute('data-mode', m);
       })();
@@ -33,10 +33,10 @@
         <header class="top">
             <div class="brand">
                 <h1 data-simple="Where should a free elevator wait?">Elevator Parking</h1>
-                <p class="lede" id="lede">Apartment building — where should idle cars wait?</p>
+                <p class="lede" id="lede">Where should idle elevators wait?</p>
                 <p class="suggested-path adv-only" id="suggested-path">
                     <span class="path-kicker">Try</span>
-                    Evening · Stay → Start · then
+                    Morning · Lobby → Start · then
                     <button type="button" class="path-cta" id="btn-path-compare">Compare all</button>
                     · then
                     <button type="button" class="path-cta" id="btn-path-batch">Batch N=100</button>
@@ -62,9 +62,9 @@
 
         <section class="answer simple-only" id="answer-card" aria-live="polite">
             <div class="answer-text">
-                <p class="answer-kicker" id="answer-kicker">Evening · most people are coming home</p>
-                <p class="answer-headline" id="answer-headline">Sending free elevators back to the lobby cuts the average wait by 74%.</p>
-                <p class="answer-detail" id="answer-detail">1.6 s vs 6.2 s when they stay where they stopped.</p>
+                <p class="answer-kicker" id="answer-kicker">Morning</p>
+                <p class="answer-headline" id="answer-headline">One at the lobby, one in the middle.</p>
+                <p class="answer-detail" id="answer-detail"></p>
             </div>
             <button class="btn primary" id="btn-answer-try" type="button">Watch it</button>
         </section>
@@ -99,13 +99,13 @@
                 <span class="metric-value" id="stat-ticks">0</span>
             </div>
         </section>
-        <p class="hint metrics-note simple-only">Times are simulated seconds (an elevator moves one floor per second). Empty trips count floors an elevator moved with nobody inside.</p>
+        <p class="hint metrics-note simple-only">Times are simulated seconds: 1.6 s to move one floor and 8 s for each stop. Empty trips count floors an elevator moved with nobody inside. One run is short, so luck matters. The numbers above are averages of 100 days.</p>
 
         <div class="layout">
             <aside class="controls" id="sim-controls">
                 <fieldset class="panel-section">
                     <legend data-simple="Your choice">Policy</legend>
-                    <p class="hint panel-hint adv-only">Parking + hall dispatch. Zoning can sit here later.</p>
+                    <p class="hint panel-hint adv-only">Where free elevators wait, and how calls are assigned.</p>
             <div class="field">
                         <label for="strategy-select" data-simple="Where free elevators wait">Parking strategy</label>
                         <select id="strategy-select">
@@ -113,8 +113,9 @@
                             <option value="lobby" data-simple="Go back to the lobby">Lobby — return to 1</option>
                             <option value="mid" data-simple="Wait in the middle">Mid — building center</option>
                             <option value="spread" data-simple="Spread out evenly">Spread — even homes</option>
+                            <option value="cover" data-simple="One at the lobby, one in the middle">Simple rule — one at lobby, rest evenly spaced</option>
                             <option value="demand" data-simple="Follow recent calls">Demand — hot floors</option>
-                            <option value="optimized" data-simple="Smart spots (optimized)">Optimized — p-median (Gurobi)</option>
+                            <option value="optimized" data-simple="New floors every time (math model)">Optimized — p-median, re-parks every change</option>
                         </select>
                         <p class="hint simple-only" id="strategy-desc"></p>
                     </div>
@@ -124,21 +125,35 @@
                             <option value="sticky">Sticky — assign once</option>
                             <option value="reassign">Reassign — rescore each tick</option>
                         </select>
-                        <p class="hint">Sticky keeps the first car; reassign lets nearer idle cars steal waiting hall calls.</p>
+                        <p class="hint">Sticky keeps the first car chosen. Reassign checks again at every step and can give the call to a nearer car.</p>
                     </div>
                 </fieldset>
 
                 <fieldset class="panel-section">
-                    <legend data-simple="Building">Environment</legend>
+                    <legend data-simple="Building and time">Environment</legend>
+                    <div class="field">
+                        <span class="field-label" id="building-type-label">Building</span>
+                        <div class="regime-presets" role="group" aria-labelledby="building-type-label">
+                            <button type="button" class="building-type is-active" data-type="apartment" aria-pressed="true">Apartments</button>
+                            <button type="button" class="building-type" data-type="office" aria-pressed="false">Office</button>
+                            <button type="button" class="building-type" data-type="store" aria-pressed="false">Store</button>
+                        </div>
+                    </div>
                     <div class="field">
                         <span class="field-label" id="regime-preset-label" data-simple="Time of day">Regime preset</span>
                         <div class="regime-presets" role="group" aria-labelledby="regime-preset-label">
-                            <button type="button" class="regime-preset is-active" data-preset="evening" title="Evening ingress · arrival 15% · target 80" data-simple="Evening · coming home">Evening</button>
-                            <button type="button" class="regime-preset" data-preset="morning" title="Morning egress · arrival 15% · target 80" data-simple="Morning · leaving">Morning</button>
-                            <button type="button" class="regime-preset" data-preset="midday" title="Midday / off-peak · arrival 15% · target 80" data-simple="Midday · mixed">Midday</button>
-                            <button type="button" class="regime-preset adv-only" data-preset="higharrival" title="Evening · arrival 90% · target 200 (saturated)">High arrival</button>
+                            <button type="button" class="regime-preset is-active" data-building="apartment" data-preset="morning" title="6 to 10 am · 20% of trips start at the lobby · arrival 2.5%" data-simple="Morning">Morning</button>
+                            <button type="button" class="regime-preset" data-building="apartment" data-preset="midday" title="10 am to 4 pm · 40% of trips start at the lobby · arrival 2.5%" data-simple="Daytime">Daytime</button>
+                            <button type="button" class="regime-preset" data-building="apartment" data-preset="evening" title="4 to 7:15 pm · 53% of trips start at the lobby · arrival 4%" data-simple="Evening">Evening</button>
+                            <button type="button" class="regime-preset" data-building="office" data-preset="office-morning" title="7 to 10 am · 85% of trips start at the lobby · arrival 3%" hidden>Morning</button>
+                            <button type="button" class="regime-preset" data-building="office" data-preset="office-lunch" title="12 to 2 pm · 47% of trips start at the lobby · arrival 6%" hidden>Lunch</button>
+                            <button type="button" class="regime-preset" data-building="office" data-preset="office-evening" title="5 to 7 pm · 11% of trips start at the lobby · arrival 3.5%" hidden>Evening</button>
+                            <button type="button" class="regime-preset" data-building="store" data-preset="store-opening" title="10 am to noon · 49% of trips start at the lobby · arrival 2%" hidden>Opening</button>
+                            <button type="button" class="regime-preset" data-building="store" data-preset="store-afternoon" title="12 to 6 pm · 34% of trips start at the lobby · arrival 5.5%" hidden>Afternoon</button>
+                            <button type="button" class="regime-preset" data-building="store" data-preset="store-closing" title="6 to 9 pm · 23% of trips start at the lobby · arrival 2.5%" hidden>Closing</button>
+                            <button type="button" class="regime-preset adv-only" data-preset="higharrival" title="Stress test: more riders than the elevators can carry, so waits grow for as long as it runs">Overloaded</button>
                         </div>
-                        <p class="hint adv-only">Matches Batch evidence in <code>benchmarks/REGIME.md</code>.</p>
+                        <p class="hint" id="traffic-note">Where trips start was measured in four apartment buildings (Siikonen, 2013).</p>
                     </div>
                     <div class="field scenario-field adv-only">
                         <label for="seed-input">Scenario seed</label>
@@ -151,41 +166,55 @@
                     <div class="field adv-only">
                         <label for="peak-select">Traffic period</label>
                         <select id="peak-select">
-                            <option value="morning">Morning egress (upper → lobby)</option>
-                            <option value="evening" selected>Evening ingress (lobby → upper)</option>
-                            <option value="midday">Midday / off-peak</option>
+                            <optgroup label="Apartments">
+                                <option value="morning" selected>Morning, 6–10 · 20% from the lobby</option>
+                                <option value="midday">Daytime, 10–16 · 40%</option>
+                                <option value="evening">Evening, 16–19:15 · 53%</option>
+                                <option value="late">Late evening, 19:15–24 · 71%</option>
+                            </optgroup>
+                            <optgroup label="Office">
+                                <option value="office-morning">Morning, 7–10 · 85%</option>
+                                <option value="office-lunch">Lunch, 12–14 · 47%</option>
+                                <option value="office-evening">Evening, 17–19 · 11%</option>
+                            </optgroup>
+                            <optgroup label="Store (assumed)">
+                                <option value="store-opening">Opening, 10–12 · 49%</option>
+                                <option value="store-afternoon">Afternoon, 12–18 · 34%</option>
+                                <option value="store-closing">Closing, 18–21 · 23%</option>
+                            </optgroup>
                         </select>
-                        <p class="hint">Where trips start: morning ~90% from upper floors, evening ~90% from lobby, midday mixed.</p>
+                        <p class="hint">The percentage is the share of trips that start at the lobby.</p>
                     </div>
                     <div class="field adv-only">
-                        <label for="interfloor-range">Interfloor trips <span id="interfloor-val">10%</span></label>
-                        <input type="range" id="interfloor-range" min="0" max="40" value="10">
+                        <label for="interfloor-range">Interfloor trips <span id="interfloor-val">4%</span></label>
+                        <input type="range" id="interfloor-range" min="0" max="70" value="4">
                         <p class="hint">If starting upstairs, chance of going to another upper floor instead of the lobby.</p>
                     </div>
                     <div class="field adv-only">
-                        <label for="dwell-range">Door dwell (ticks) <span id="dwell-val">2</span></label>
-                        <input type="range" id="dwell-range" min="1" max="6" value="2">
+                        <label for="dwell-range">Door dwell (ticks) <span id="dwell-val">5</span></label>
+                        <input type="range" id="dwell-range" min="1" max="8" value="5">
+                        <p class="hint">Time lost at each stop. One tick is about 1.6 seconds.</p>
                     </div>
                     <div class="field adv-only">
-                        <label for="floors-range">Floors <span id="floors-val">20</span></label>
-                        <input type="range" id="floors-range" min="8" max="40" value="20">
+                        <label for="floors-range">Floors <span id="floors-val">10</span></label>
+                        <input type="range" id="floors-range" min="8" max="40" value="10">
                     </div>
                     <div class="field adv-only">
-                        <label for="elevators-range">Elevators <span id="elevators-val">4</span></label>
-                        <input type="range" id="elevators-range" min="1" max="8" value="4">
+                        <label for="elevators-range">Elevators <span id="elevators-val">2</span></label>
+                        <input type="range" id="elevators-range" min="1" max="8" value="2">
                     </div>
                     <div class="field adv-only">
                         <label for="capacity-range">Capacity <span id="capacity-val">8</span></label>
                         <input type="range" id="capacity-range" min="4" max="16" value="8">
                     </div>
                     <div class="field adv-only">
-                        <label for="arrival-range">Arrival rate <span id="arrival-val">15%</span></label>
-                        <input type="range" id="arrival-range" min="5" max="90" value="15">
-                        <p class="hint">Per-tick chance a passenger appears (Bernoulli; ≤1 per tick). 15% ≈ one every ~7 ticks; High arrival preset uses 90%.</p>
+                        <label for="arrival-range">Arrival rate <span id="arrival-val">2.5%</span></label>
+                        <input type="range" id="arrival-range" min="0.5" max="90" step="0.5" value="2.5">
+                        <p class="hint">Chance that a passenger appears in each tick. 2.5% is one about every minute, the measured morning average for 300 residents.</p>
                     </div>
                     <div class="field adv-only">
-                        <label for="target-range">Target passengers <span id="target-val">80</span></label>
-                        <input type="range" id="target-range" min="20" max="200" value="80" step="10">
+                        <label for="target-range">Target passengers <span id="target-val">40</span></label>
+                        <input type="range" id="target-range" min="20" max="200" value="40" step="10">
                     </div>
                 </fieldset>
 

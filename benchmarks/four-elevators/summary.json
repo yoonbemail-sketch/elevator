@@ -1,0 +1,319 @@
+{
+  "settings": {
+    "floors": 20,
+    "capacity": 8,
+    "stopSteps": 5,
+    "stepSeconds": 1.6,
+    "rate": "average",
+    "dispatch": "sticky",
+    "groups": [
+      1
+    ],
+    "lobbyShift": 0,
+    "elevators": 4,
+    "residents": 760
+  },
+  "days": 100,
+  "seeds": [
+    1,
+    100
+  ],
+  "tripsPerDay": 2516,
+  "lobbyShare": 0.431,
+  "modelFloors": [
+    1,
+    6,
+    11,
+    17
+  ],
+  "rules": {
+    "stay": {
+      "label": "Stay where they stopped",
+      "waitSeconds": 8.97,
+      "waitVsLobby": {
+        "percent": -5.7,
+        "ci95": 0.7
+      },
+      "waitVsStay": {
+        "percent": 0,
+        "ci95": 0
+      },
+      "waitVsRule": {
+        "seconds": 3.66,
+        "ci95": 0.06
+      },
+      "lobbyRiderWait": 5.38,
+      "upstairsRiderWait": 11.68,
+      "over30sPerDay": 140,
+      "floorsTravelled": 29111,
+      "travelVsLobby": {
+        "percent": -23.7,
+        "ci95": 0.2
+      },
+      "travelVsStay": {
+        "percent": 0,
+        "ci95": 0
+      },
+      "waitByPeriod": {
+        "morning": 12.68,
+        "midday": 7.53,
+        "evening": 8.04,
+        "late": 8.95
+      },
+      "daysBetterThanLobby": {
+        "day": 94,
+        "morning": 100,
+        "midday": 100,
+        "evening": 42,
+        "late": 0
+      },
+      "daysBetterThanStay": {
+        "day": 0,
+        "morning": 0,
+        "midday": 0,
+        "evening": 0,
+        "late": 0
+      }
+    },
+    "lobby": {
+      "label": "All at the lobby",
+      "waitSeconds": 9.52,
+      "waitVsLobby": {
+        "percent": 0,
+        "ci95": 0
+      },
+      "waitVsStay": {
+        "percent": 6.2,
+        "ci95": 0.8
+      },
+      "waitVsRule": {
+        "seconds": 4.21,
+        "ci95": 0.06
+      },
+      "lobbyRiderWait": 0.76,
+      "upstairsRiderWait": 16.15,
+      "over30sPerDay": 190,
+      "floorsTravelled": 38143,
+      "travelVsLobby": {
+        "percent": 0,
+        "ci95": 0
+      },
+      "travelVsStay": {
+        "percent": 31,
+        "ci95": 0.3
+      },
+      "waitByPeriod": {
+        "morning": 14.48,
+        "midday": 9.76,
+        "evening": 7.78,
+        "late": 4.28
+      },
+      "daysBetterThanLobby": {
+        "day": 0,
+        "morning": 0,
+        "midday": 0,
+        "evening": 0,
+        "late": 0
+      },
+      "daysBetterThanStay": {
+        "day": 6,
+        "morning": 0,
+        "midday": 0,
+        "evening": 58,
+        "late": 100
+      }
+    },
+    "rule": {
+      "label": "One at the lobby, the rest evenly spaced",
+      "waitSeconds": 5.31,
+      "waitVsLobby": {
+        "percent": -44.2,
+        "ci95": 0.4
+      },
+      "waitVsStay": {
+        "percent": -40.8,
+        "ci95": 0.5
+      },
+      "waitVsRule": {
+        "seconds": 0,
+        "ci95": 0
+      },
+      "lobbyRiderWait": 3.51,
+      "upstairsRiderWait": 6.67,
+      "over30sPerDay": 47,
+      "floorsTravelled": 36180,
+      "travelVsLobby": {
+        "percent": -5.1,
+        "ci95": 0.2
+      },
+      "travelVsStay": {
+        "percent": 24.3,
+        "ci95": 0.2
+      },
+      "waitByPeriod": {
+        "morning": 6.44,
+        "midday": 4.61,
+        "evening": 6.18,
+        "late": 3.18
+      },
+      "daysBetterThanLobby": {
+        "day": 100,
+        "morning": 100,
+        "midday": 100,
+        "evening": 100,
+        "late": 97
+      },
+      "daysBetterThanStay": {
+        "day": 100,
+        "morning": 100,
+        "midday": 100,
+        "evening": 100,
+        "late": 100
+      }
+    },
+    "model": {
+      "label": "Same, at the floors of the optimization model",
+      "waitSeconds": 5.3,
+      "waitVsLobby": {
+        "percent": -44.3,
+        "ci95": 0.4
+      },
+      "waitVsStay": {
+        "percent": -40.8,
+        "ci95": 0.5
+      },
+      "waitVsRule": {
+        "seconds": -0.01,
+        "ci95": 0.02
+      },
+      "lobbyRiderWait": 3.52,
+      "upstairsRiderWait": 6.65,
+      "over30sPerDay": 47,
+      "floorsTravelled": 36227,
+      "travelVsLobby": {
+        "percent": -5,
+        "ci95": 0.2
+      },
+      "travelVsStay": {
+        "percent": 24.5,
+        "ci95": 0.2
+      },
+      "waitByPeriod": {
+        "morning": 6.44,
+        "midday": 4.6,
+        "evening": 6.18,
+        "late": 3.16
+      },
+      "daysBetterThanLobby": {
+        "day": 100,
+        "morning": 100,
+        "midday": 100,
+        "evening": 100,
+        "late": 97
+      },
+      "daysBetterThanStay": {
+        "day": 100,
+        "morning": 100,
+        "midday": 100,
+        "evening": 100,
+        "late": 100
+      }
+    },
+    "keepMoving": {
+      "label": "New floors every time one becomes busy or free",
+      "waitSeconds": 4.21,
+      "waitVsLobby": {
+        "percent": -55.8,
+        "ci95": 0.4
+      },
+      "waitVsStay": {
+        "percent": -53,
+        "ci95": 0.5
+      },
+      "waitVsRule": {
+        "seconds": -1.1,
+        "ci95": 0.03
+      },
+      "lobbyRiderWait": 1.79,
+      "upstairsRiderWait": 6.04,
+      "over30sPerDay": 37,
+      "floorsTravelled": 50634,
+      "travelVsLobby": {
+        "percent": 32.8,
+        "ci95": 0.3
+      },
+      "travelVsStay": {
+        "percent": 74,
+        "ci95": 0.3
+      },
+      "waitByPeriod": {
+        "morning": 5.08,
+        "midday": 3.79,
+        "evening": 5.19,
+        "late": 1.46
+      },
+      "daysBetterThanLobby": {
+        "day": 100,
+        "morning": 100,
+        "midday": 100,
+        "evening": 100,
+        "late": 100
+      },
+      "daysBetterThanStay": {
+        "day": 100,
+        "morning": 100,
+        "midday": 100,
+        "evening": 100,
+        "late": 100
+      }
+    },
+    "byClock": {
+      "label": "Floors changed by the clock",
+      "waitSeconds": 4.97,
+      "waitVsLobby": {
+        "percent": -47.8,
+        "ci95": 0.4
+      },
+      "waitVsStay": {
+        "percent": -44.6,
+        "ci95": 0.5
+      },
+      "waitVsRule": {
+        "seconds": -0.34,
+        "ci95": 0.03
+      },
+      "lobbyRiderWait": 2.87,
+      "upstairsRiderWait": 6.55,
+      "over30sPerDay": 44,
+      "floorsTravelled": 37215,
+      "travelVsLobby": {
+        "percent": -2.4,
+        "ci95": 0.2
+      },
+      "travelVsStay": {
+        "percent": 27.8,
+        "ci95": 0.2
+      },
+      "waitByPeriod": {
+        "morning": 5.97,
+        "midday": 4.61,
+        "evening": 5.88,
+        "late": 1.93
+      },
+      "daysBetterThanLobby": {
+        "day": 100,
+        "morning": 100,
+        "midday": 100,
+        "evening": 100,
+        "late": 100
+      },
+      "daysBetterThanStay": {
+        "day": 100,
+        "morning": 100,
+        "midday": 100,
+        "evening": 100,
+        "late": 100
+      }
+    }
+  }
+}

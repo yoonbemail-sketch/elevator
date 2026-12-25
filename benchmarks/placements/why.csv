@@ -1,0 +1,71 @@
+floors,waiting_floors,name,when_the_call_comes,share_of_calls,floors_to_nearest_free,wait_seconds
+10,1 6,rule,both waiting at their floors,0.746,1.01,1.62
+10,1 6,rule,"both free, one still on its way",0.046,2.16,3.48
+10,1 6,rule,only the lobby elevator is free,0.091,3.08,4.79
+10,1 6,rule,only the upstairs elevator is free,0.091,3.54,5.14
+10,1 6,rule,one is free and on its way,0.004,3.93,5.07
+10,1 6,rule,both busy,0.022,,10.41
+10,1 6,rule,all calls,1.000,,2.52
+10,1 7,model,both waiting at their floors,0.742,0.94,1.51
+10,1 7,model,"both free, one still on its way",0.049,2.09,3.35
+10,1 7,model,only the lobby elevator is free,0.086,3.08,4.81
+10,1 7,model,only the upstairs elevator is free,0.098,4.04,5.40
+10,1 7,model,one is free and on its way,0.003,3.89,5.01
+10,1 7,model,both busy,0.021,,10.32
+10,1 7,model,all calls,1.000,,2.47
+12,1 7,rule,both waiting at their floors,0.648,1.23,1.98
+12,1 7,rule,"both free, one still on its way",0.063,2.70,4.37
+12,1 7,rule,only the lobby elevator is free,0.123,3.69,5.77
+12,1 7,rule,only the upstairs elevator is free,0.118,4.25,5.75
+12,1 7,rule,one is free and on its way,0.007,4.74,6.19
+12,1 7,rule,both busy,0.042,,11.68
+12,1 7,rule,all calls,1.000,,3.48
+12,1 8,model,both waiting at their floors,0.644,1.13,1.81
+12,1 8,model,"both free, one still on its way",0.067,2.61,4.20
+12,1 8,model,only the lobby elevator is free,0.117,3.69,5.79
+12,1 8,model,only the upstairs elevator is free,0.125,4.75,6.14
+12,1 8,model,one is free and on its way,0.006,4.75,6.37
+12,1 8,model,both busy,0.041,,11.82
+12,1 8,model,all calls,1.000,,3.42
+15,1 8,rule,both waiting at their floors,0.536,1.60,2.60
+15,1 8,rule,"both free, one still on its way",0.076,3.34,5.43
+15,1 8,rule,only the lobby elevator is free,0.156,4.71,7.49
+15,1 8,rule,only the upstairs elevator is free,0.141,5.13,6.88
+15,1 8,rule,one is free and on its way,0.014,5.76,7.49
+15,1 8,rule,both busy,0.077,,14.62
+15,1 8,rule,all calls,1.000,,5.17
+15,1 10,model,both waiting at their floors,0.530,1.40,2.25
+15,1 10,model,"both free, one still on its way",0.082,3.29,5.36
+15,1 10,model,only the lobby elevator is free,0.146,4.70,7.47
+15,1 10,model,only the upstairs elevator is free,0.154,6.09,7.60
+15,1 10,model,one is free and on its way,0.012,5.66,7.19
+15,1 10,model,both busy,0.075,,14.79
+15,1 10,model,all calls,1.000,,5.10
+20,1 11,rule,both waiting at their floors,0.403,2.07,3.36
+20,1 11,rule,"both free, one still on its way",0.089,4.42,7.31
+20,1 11,rule,only the lobby elevator is free,0.189,6.34,10.70
+20,1 11,rule,only the upstairs elevator is free,0.161,7.21,9.54
+20,1 11,rule,one is free and on its way,0.024,7.94,10.45
+20,1 11,rule,both busy,0.135,,19.63
+20,1 11,rule,all calls,1.000,,8.46
+20,1 14,model,both waiting at their floors,0.394,1.85,2.98
+20,1 14,model,"both free, one still on its way",0.095,4.23,6.98
+20,1 14,model,only the lobby elevator is free,0.177,6.39,10.84
+20,1 14,model,only the upstairs elevator is free,0.180,8.87,11.27
+20,1 14,model,one is free and on its way,0.021,7.94,10.64
+20,1 14,model,both busy,0.133,,19.73
+20,1 14,model,all calls,1.000,,8.62
+30,1 16,rule,both waiting at their floors,0.414,3.11,3.16
+30,1 16,rule,"both free, one still on its way",0.085,6.54,6.73
+30,1 16,rule,only the lobby elevator is free,0.189,9.57,11.57
+30,1 16,rule,only the upstairs elevator is free,0.167,10.93,9.95
+30,1 16,rule,one is free and on its way,0.022,12.22,10.85
+30,1 16,rule,both busy,0.124,,19.54
+30,1 16,rule,all calls,1.000,,8.39
+30,1 20,model,both waiting at their floors,0.405,2.79,2.82
+30,1 20,model,"both free, one still on its way",0.089,6.41,6.64
+30,1 20,model,only the lobby elevator is free,0.180,9.57,11.77
+30,1 20,model,only the upstairs elevator is free,0.188,13.06,12.16
+30,1 20,model,one is free and on its way,0.019,12.06,10.49
+30,1 20,model,both busy,0.119,,19.57
+30,1 20,model,all calls,1.000,,8.66

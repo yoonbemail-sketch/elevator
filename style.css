@@ -168,7 +168,8 @@ body {
     gap: 0.35rem;
 }
 
-.regime-preset {
+.regime-preset,
+.building-type {
     appearance: none;
     border: 1px solid var(--border);
     background: var(--panel);
@@ -181,12 +182,18 @@ body {
     cursor: pointer;
 }
 
-.regime-preset:hover {
+.regime-preset:hover,
+.building-type:hover {
     color: var(--fg);
     background: var(--soft);
 }
 
-.regime-preset.is-active {
+.regime-preset[hidden] {
+    display: none;
+}
+
+.regime-preset.is-active,
+.building-type.is-active {
     color: var(--fg);
     border-color: var(--fill);
     background: var(--soft);
@@ -1220,6 +1227,10 @@ html[data-mode="simple"] .metrics {
 html[data-mode="simple"] .regime-preset {
     flex: 1 1 100%;
     text-align: left;
+}
+
+html[data-mode="simple"] .building-type {
+    flex: 1 1 auto;
 }
 
 @media (max-width: 820px) {

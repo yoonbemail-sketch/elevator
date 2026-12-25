@@ -4,89 +4,130 @@
  */
 
 const LOBBY = 1;
-const STRATEGIES = ['stay', 'lobby', 'mid', 'spread', 'demand', 'optimized'];
+const STRATEGIES = ['stay', 'lobby', 'mid', 'spread', 'cover', 'demand', 'optimized'];
 const STRATEGY_LABELS = {
     stay: 'Stay',
     lobby: 'Lobby',
     mid: 'Mid',
     spread: 'Spread',
+    cover: 'Simple rule',
     demand: 'Demand',
     optimized: 'Optimized',
 };
 
-/** Environment presets matching benchmarks/REGIME.md Batch evidence */
+/**
+ * Where trips start, by building and time of day, weighted by how busy each 15 minutes is.
+ *   apartments  averages of four buildings measured by M.-L. Siikonen (KONE), "Traffic Patterns in
+ *               Hotels and Residential Buildings" (2013), Appendix 1. See data/traffic-profile.csv.
+ *   office      one building surveyed by R. Peters and E. Evans, "Measuring and Simulating Elevator
+ *               Passengers in Existing Buildings" (2008), read off its chart. See data/office-traffic.csv.
+ *   store       an assumption: no published count was found. See STORE in tools/weekday.mjs.
+ *   lobby      share of all trips that start at the lobby
+ *   interfloor share of the trips that start upstairs and end on another upper floor
+ */
+const TRAFFIC_MIX = {
+    morning: { lobby: 0.20, interfloor: 0.04 }, // 6:00-10:00
+    midday: { lobby: 0.40, interfloor: 0.18 },  // 10:00-16:00
+    evening: { lobby: 0.53, interfloor: 0.15 }, // 16:00-19:15
+    late: { lobby: 0.71, interfloor: 0.10 },    // 19:15-24:00
+    'office-morning': { lobby: 0.85, interfloor: 0.19 }, // 7:00-10:00
+    'office-lunch': { lobby: 0.47, interfloor: 0.02 },   // 12:00-14:00
+    'office-evening': { lobby: 0.11, interfloor: 0.07 }, // 17:00-19:00
+    'store-opening': { lobby: 0.49, interfloor: 0.64 },   // 10:00-12:00
+    'store-afternoon': { lobby: 0.34, interfloor: 0.51 }, // 12:00-18:00
+    'store-closing': { lobby: 0.23, interfloor: 0.43 },   // 18:00-21:00
+};
+
+/** One step = one floor of travel. At about 1.9 m/s that is roughly 1.6 seconds a floor. */
+const STEP_SECONDS = 1.6;
+
+/**
+ * Environment presets. Arrival rates are the average of each period in a building with two elevators and
+ * about 1,000 trips a day (300 residents, or 170 people at work), except "higharrival", a stress test.
+ */
 const REGIME_PRESETS = {
     evening: {
         peakMode: 'evening',
-        arrivalRate: 0.15,
-        targetPassengers: 80,
-        interfloorRate: 0.10,
+        arrivalRate: 0.04,
+        targetPassengers: 40,
+        interfloorRate: TRAFFIC_MIX.evening.interfloor,
     },
     morning: {
         peakMode: 'morning',
-        arrivalRate: 0.15,
-        targetPassengers: 80,
-        interfloorRate: 0.10,
+        arrivalRate: 0.025,
+        targetPassengers: 40,
+        interfloorRate: TRAFFIC_MIX.morning.interfloor,
     },
     midday: {
         peakMode: 'midday',
-        arrivalRate: 0.15,
-        targetPassengers: 80,
-        interfloorRate: 0.10,
+        arrivalRate: 0.025,
+        targetPassengers: 40,
+        interfloorRate: TRAFFIC_MIX.midday.interfloor,
     },
+    ...Object.fromEntries(Object.entries({
+        'office-morning': 0.03, 'office-lunch': 0.06, 'office-evening': 0.035,
+        'store-opening': 0.02, 'store-afternoon': 0.055, 'store-closing': 0.025,
+    }).map(([id, rate]) => [id, {
+        peakMode: id, arrivalRate: rate, targetPassengers: 40, interfloorRate: TRAFFIC_MIX[id].interfloor,
+    }])),
+    // Keeps the building and time of day that are already chosen.
     higharrival: {
-        peakMode: 'evening',
         arrivalRate: 0.90,
         targetPassengers: 200,
-        interfloorRate: 0.10,
     },
 };
 
 /* ---------- Simple view (default) vs advanced lab ---------- */
 
 const UI_MODE_KEY = 'elevator.uiMode';
-const SIMPLE_PRESETS = ['evening', 'morning', 'midday'];
+
+/** The three buildings of the report. `day` is the average wait over a whole day, in seconds. */
+const BUILDING_TYPES = {
+    apartment: { name: 'apartment building', presets: ['morning', 'midday', 'evening'], day: [3.51, 5.17], note: 'Where trips start was measured in four apartment buildings (Siikonen, 2013).' },
+    office: { name: 'office building', presets: ['office-morning', 'office-lunch', 'office-evening'], day: [4.16, 5.13], note: 'Where trips start was counted in one office building (Peters and Evans, 2008).' },
+    store: { name: 'department store', presets: ['store-opening', 'store-afternoon', 'store-closing'], day: [5.49, 7.09], note: 'Where trips start is an assumption. I found no published count for a store.' },
+};
+const SIMPLE_PRESETS = Object.values(BUILDING_TYPES).flatMap(b => b.presets);
+const buildingType = () => Object.keys(BUILDING_TYPES).find(id => BUILDING_TYPES[id].presets.includes(peakMode)) || 'apartment';
 
 /** Plain-language strategy descriptions shown under the picker in simple view */
 const STRATEGY_SIMPLE_DESC = {
-    stay: 'Free elevators don’t move. No wasted trips, but they are often far from the next person.',
-    lobby: 'Every free elevator returns to the ground floor. Great when most people arrive from outside.',
+    stay: 'Free elevators don’t move. No extra trips, but they are often far from the next person.',
+    lobby: 'Both return to the ground floor. Good for people coming in, slow for everyone upstairs.',
     mid: 'Free elevators wait halfway up, so no floor is ever too far away.',
     spread: 'Each elevator has its own home floor, spaced evenly up the building.',
+    cover: 'One waits at the lobby and the other halfway up. A free elevator goes to the nearest of these floors that isn’t taken.',
     demand: 'Free elevators head toward floors where people called recently.',
-    optimized: 'A math model picks the spots closest to where the next person is likely to be, for this time of day and number of free elevators.',
-};
-
-/** How the answer card names the winning strategy */
-const STRATEGY_ANSWER_PHRASE = {
-    lobby: 'Sending free elevators back to the lobby',
-    optimized: 'Parking free elevators at smart spots',
-    spread: 'Spreading free elevators out evenly',
-    mid: 'Keeping free elevators in the middle',
-    demand: 'Following recent calls',
+    optimized: 'A math model moves the free elevators every time one becomes busy or free. Short waits, but the elevators travel much further.',
 };
 
 /**
- * Answer card numbers: Batch N=100, seeds 42…141, sticky, 20F · 4 cars · arrival 15% · target 80.
- * Sources: benchmarks/sticky-n100-seed42 (evening), morning-n100-seed42, midday-n100-seed42.
+ * Answer card numbers, in seconds: 100 simulated days, 10 floors, 2 elevators, about 1,000 trips a day.
+ * Source: benchmarks/buildings/periods.csv (npm run buildings).
  */
 const SIMPLE_ANSWERS = {
-    evening: { kicker: 'Evening · most people are coming home', best: 'lobby', bestWait: 1.60, stayWait: 6.23 },
-    morning: { kicker: 'Morning · most people are heading out', best: 'optimized', bestWait: 3.69, stayWait: 8.52 },
-    midday: { kicker: 'Midday · a mix of both', best: 'optimized', bestWait: 2.74, stayWait: 3.76 },
+    morning: { kicker: 'Morning, 6 to 10 · most people are heading out', cover: 4.28, lobby: 7.04, stay: 6.34 },
+    midday: { kicker: 'Daytime, 10 to 4 · people come and go', cover: 3.29, lobby: 5.29, stay: 4.72 },
+    evening: { kicker: 'Evening, 4 to 7:15 · about half are coming home, most others are going out', cover: 3.92, lobby: 4.79, stay: 5.25 },
+    'office-morning': { kicker: 'Office morning, 7 to 10 · most people are arriving', cover: 3.51, lobby: 2.34, stay: 6.63 },
+    'office-lunch': { kicker: 'Office lunch, 12 to 2 · people go out and come back', cover: 5.18, lobby: 5.94, stay: 6.13 },
+    'office-evening': { kicker: 'Office evening, 5 to 7 · most people are leaving', cover: 5.43, lobby: 8.16, stay: 7.55 },
+    'store-opening': { kicker: 'Store opening, 10 to noon · about half are coming in', cover: 2.76, lobby: 4.44, stay: 4.82 },
+    'store-afternoon': { kicker: 'Store afternoon, 12 to 6 · shoppers move between floors', cover: 6.01, lobby: 7.37, stay: 6.91 },
+    'store-closing': { kicker: 'Store closing, 6 to 9 · more people leave than come in', cover: 4.37, lobby: 7.01, stay: 5.69 },
 };
 
-let floors = 20;
-let elevatorCount = 4;
+let floors = 10;
+let elevatorCount = 2;
 let capacity = 8;
-let arrivalRate = 0.15;
-let peakMode = 'evening';
+let arrivalRate = 0.025;
+let peakMode = 'morning';
 let parkingStrategy = 'stay';
 /** sticky = assign once; reassign = rescore all waiting hall calls each tick */
 let hallDispatch = 'sticky';
-let interfloorRate = 0.10;
-let doorDwell = 2;
-let targetPassengers = 80;
+let interfloorRate = 0.04;
+let doorDwell = 5;
+let targetPassengers = 40;
 let tickDelay = 100;
 let scenarioSeed = 42;
 
@@ -97,6 +138,10 @@ let waiting = [];
 let alighted = [];
 let completedWaits = [];
 let emptyTravel = 0;
+/** Every floor moved, with or without riders */
+let totalTravel = 0;
+/** Optional plan for a whole day: tick -> { period, strategy }. Headless runs only. */
+let dayPlan = null;
 /** Elevator-ticks spent in IDLE or PARKING (saturation inverse) */
 let idleCarTicks = 0;
 let completedCount = 0;
@@ -183,13 +228,8 @@ function pickDest(origin) {
 }
 
 function pickOrigin() {
-    if (peakMode === 'morning') {
-        return rand() < 0.9 ? randInt(2, floors) : LOBBY;
-    }
-    if (peakMode === 'evening') {
-        return rand() < 0.9 ? LOBBY : randInt(2, floors);
-    }
-    return rand() < 0.45 ? LOBBY : randInt(2, floors);
+    const mix = TRAFFIC_MIX[peakMode] || TRAFFIC_MIX.midday;
+    return rand() < mix.lobby ? LOBBY : randInt(2, floors);
 }
 
 function trafficScenarioKey() {
@@ -245,19 +285,57 @@ function homeFloorFor(index) {
 }
 
 /**
- * Optimized parking: p-median floors precomputed by tools/optimize_parking.py
+ * Best waiting floors: p-median solutions from tools/optimize_parking.py
  * (data/optimized-parking.json, mirrored to .js so file:// works).
- * Table lookup: solutions[peakMode][floors][k] → k sorted parking floors.
+ * Table lookup: solutions[period][floors][k] → k sorted floors. "allday" uses the whole day's mix.
  */
 let optimizedDataWarned = false;
 
-function optimizedParkingSlots(k) {
+function bestFloors(period, k) {
     const data = globalThis.OPTIMIZED_PARKING_DATA;
-    const byFloors = data && data.solutions && data.solutions[peakMode]
-        ? data.solutions[peakMode][String(floors)]
+    const byFloors = data && data.solutions && data.solutions[period]
+        ? data.solutions[period][String(floors)]
         : null;
     const entry = byFloors ? byFloors[String(Math.min(k, floors))] : null;
+    if (!entry && !optimizedDataWarned) {
+        optimizedDataWarned = true;
+        console.warn('No best-floor table for this setting — using evenly spaced homes. Run tools/optimize_parking.py.');
+    }
     return entry ? entry.floors : null;
+}
+
+function currentPeriod() {
+    return dayPlan ? dayPlan(tickCount).period : peakMode;
+}
+
+/** The simple rule: one car at the lobby, the rest evenly spaced. 2 cars in 20 floors: 1 and 11. 4 cars: 1, 6, 11, 16. */
+function ruleFloors(cars) {
+    return Array.from({ length: cars }, (_, i) => 1 + Math.floor((i * floors) / cars));
+}
+
+/**
+ * Simple rule (`cover`): every car waits at a floor of the simple rule. A free car goes to the nearest of these
+ * floors that no other free car holds or is heading to.
+ */
+function coverParkingFloor(elev) {
+    const planned = dayPlan && dayPlan(tickCount).spots; // experiments can set their own floors
+    const spots = (planned || ruleFloors(elevatorCount)).slice();
+    for (const other of elevators) {
+        if (other === elev || (other.state !== 'IDLE' && other.state !== 'PARKING')) continue;
+        const held = other.state === 'PARKING' ? other.parkingTarget : other.floor;
+        const i = spots.indexOf(held);
+        if (i >= 0) spots.splice(i, 1);
+    }
+    let best = elev.floor;
+    let bestDist = Infinity;
+    for (const f of spots) {
+        const dist = Math.abs(f - elev.floor);
+        if (dist < bestDist) {
+            bestDist = dist;
+            best = f;
+        }
+    }
+    return best;
 }
 
 /**
@@ -267,14 +345,8 @@ function optimizedParkingSlots(k) {
  */
 function optimizedParkingFloor(elev) {
     const idle = elevators.filter(e => e === elev || e.state === 'IDLE' || e.state === 'PARKING');
-    const slots = optimizedParkingSlots(idle.length);
-    if (!slots || !slots.length) {
-        if (!optimizedDataWarned) {
-            optimizedDataWarned = true;
-            console.warn('Optimized parking table missing for this setting — falling back to Spread homes. Run tools/optimize_parking.py.');
-        }
-        return elev.homeFloor;
-    }
+    const slots = bestFloors(currentPeriod(), idle.length);
+    if (!slots || !slots.length) return elev.homeFloor;
     idle.sort((a, b) => a.floor - b.floor || a.id - b.id);
     const idx = idle.indexOf(elev);
     return slots[Math.min(idx, slots.length - 1)];
@@ -284,6 +356,8 @@ function parkingFloorFor(elev) {
     switch (parkingStrategy) {
         case 'optimized':
             return optimizedParkingFloor(elev);
+        case 'cover':
+            return coverParkingFloor(elev);
         case 'lobby':
             return LOBBY;
         case 'mid':
@@ -339,7 +413,9 @@ function costToServe(elev, passenger) {
         else if (passenger.dir !== elev.dir) dirPenalty = 3;
     }
     if (elev.load() >= capacity) return Infinity;
-    const busyPenalty = elev.state === 'PARKING' || elev.state === 'IDLE' ? 0 : 2;
+    // Busy = it has someone to carry or pick up. An empty car already on its way to this very
+    // passenger is not busy, so a parked car one floor closer must not take the call from it.
+    const busyPenalty = hasWork(elev) ? 2 : 0;
     return dist + loadPenalty + doorPenalty + dirPenalty + busyPenalty;
 }
 
@@ -455,8 +531,13 @@ function clearAssignment(passengerId) {
     }
 }
 
-function openDoors(elev) {
-    elev.doorTicks = doorDwell;
+/**
+ * `moved` says whether the car travelled a floor to get here in this tick. Doors then open at the end of the tick,
+ * otherwise at its start, so a call d floors away waits d ticks and every stop takes doorDwell ticks.
+ */
+function openDoors(elev, moved = false) {
+    const now = tickCount + (moved ? 1 : 0);
+    elev.doorTicks = moved ? doorDwell : Math.max(1, doorDwell - 1);
     elev.state = 'DOORS';
 
     const staying = [];
@@ -470,7 +551,9 @@ function openDoors(elev) {
                 origin: p.origin,
                 dest: p.dest,
                 floor: elev.floor,
-                alightTick: tickCount,
+                arriveTick: p.arriveTick,
+                boardTick: p.boardTick,
+                alightTick: now,
             });
         } else {
             staying.push(p);
@@ -496,7 +579,7 @@ function openDoors(elev) {
         clearAssignment(p.id);
         waiting = waiting.filter(w => w.id !== p.id);
         p.state = 'RIDING';
-        p.boardTick = tickCount;
+        p.boardTick = now;
         elev.passengers.push(p);
     }
 
@@ -551,6 +634,7 @@ function stepElevator(elev) {
         } else {
             elev.floor += elev.parkingTarget > elev.floor ? 1 : -1;
             emptyTravel++;
+            totalTravel++;
             return;
         }
     }
@@ -586,15 +670,17 @@ function stepElevator(elev) {
 
     elev.dir = dir;
     elev.floor += dir;
+    totalTravel++;
     if (elev.passengers.length === 0) emptyTravel++;
 
     if (shouldStopAtFloor(elev)) {
-        openDoors(elev);
+        openDoors(elev, true);
     }
 }
 
 function simTick() {
     tickCount++;
+    if (dayPlan) parkingStrategy = dayPlan(tickCount).strategy || parkingStrategy;
     releaseArrivals();
     decayHeat();
     assignCalls();
@@ -624,6 +710,7 @@ function resetRuntimeState() {
     waiting = [];
     completedWaits = [];
     emptyTravel = 0;
+    totalTravel = 0;
     idleCarTicks = 0;
     completedCount = 0;
     callHeat = {};
@@ -910,14 +997,14 @@ function stayBestGapFromStrategies(rows, waitKey) {
 }
 
 function detectRegimePreset() {
-    const arr = Math.round(arrivalRate * 100);
+    const arr = +(arrivalRate * 100).toFixed(1);
     const floorPct = Math.round(interfloorRate * 100);
     for (const [id, p] of Object.entries(REGIME_PRESETS)) {
         if (
-            peakMode === p.peakMode &&
-            arr === Math.round(p.arrivalRate * 100) &&
+            peakMode === (p.peakMode ?? peakMode) &&
+            arr === +(p.arrivalRate * 100).toFixed(1) &&
             targetPassengers === p.targetPassengers &&
-            floorPct === Math.round(p.interfloorRate * 100)
+            floorPct === Math.round((p.interfloorRate ?? TRAFFIC_MIX[peakMode].interfloor) * 100)
         ) {
             return id;
         }
@@ -947,6 +1034,12 @@ function updateRegimePresetButtons() {
     const active = detectRegimePreset();
     document.querySelectorAll('.regime-preset').forEach(btn => {
         btn.classList.toggle('is-active', btn.dataset.preset === active);
+        if (btn.dataset.building) btn.hidden = btn.dataset.building !== buildingType();
+    });
+    document.querySelectorAll('.building-type').forEach(btn => {
+        const on = btn.dataset.type === buildingType();
+        btn.classList.toggle('is-active', on);
+        btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     });
 }
 
@@ -954,16 +1047,16 @@ function applyRegimePreset(id, { rebuild = true } = {}) {
     const preset = REGIME_PRESETS[id];
     if (!preset) return;
     stopSim();
-    peakMode = preset.peakMode;
+    peakMode = preset.peakMode ?? peakMode;
     arrivalRate = preset.arrivalRate;
     targetPassengers = preset.targetPassengers;
-    interfloorRate = preset.interfloorRate;
+    interfloorRate = preset.interfloorRate ?? TRAFFIC_MIX[peakMode].interfloor;
     const peakEl = document.getElementById('peak-select');
     const arrEl = document.getElementById('arrival-range');
     const tgtEl = document.getElementById('target-range');
     const interEl = document.getElementById('interfloor-range');
     if (peakEl) peakEl.value = peakMode;
-    if (arrEl) arrEl.value = String(Math.round(arrivalRate * 100));
+    if (arrEl) arrEl.value = String(+(arrivalRate * 100).toFixed(1));
     if (tgtEl) tgtEl.value = String(targetPassengers);
     if (interEl) interEl.value = String(Math.round(interfloorRate * 100));
     syncControlLabels();
@@ -980,6 +1073,7 @@ function snapshotMetrics() {
         avgWait: avg(completedWaits),
         maxWait: completedWaits.length ? Math.max(...completedWaits) : 0,
         emptyTravel,
+        totalTravel,
         idleCarTicks,
         idleFrac,
         ticks: tickCount,
@@ -989,9 +1083,12 @@ function snapshotMetrics() {
 
 function updateDashboard() {
     const m = snapshotMetrics();
-    const unit = isSimpleMode() ? ' s' : '';
-    document.getElementById('stat-avg-wait').textContent = (m.avgWait ? m.avgWait.toFixed(1) : '0') + unit;
-    document.getElementById('stat-max-wait').textContent = String(m.maxWait) + unit;
+    const simple = isSimpleMode();
+    const avgShown = simple ? m.avgWait * STEP_SECONDS : m.avgWait;
+    const maxShown = simple ? Math.round(m.maxWait * STEP_SECONDS) : m.maxWait;
+    const unit = simple ? ' s' : '';
+    document.getElementById('stat-avg-wait').textContent = (avgShown ? avgShown.toFixed(1) : '0') + unit;
+    document.getElementById('stat-max-wait').textContent = String(maxShown) + unit;
     document.getElementById('stat-completed').textContent = `${m.completed} / ${targetPassengers}`;
     document.getElementById('stat-empty').textContent = String(m.emptyTravel);
     const idleEl = document.getElementById('stat-idle-frac');
@@ -1088,7 +1185,7 @@ function formatDebugSnapshot() {
         `floors: ${floors}`,
         `elevators: ${elevatorCount}`,
         `capacity: ${capacity}`,
-        `arrivalRate: ${Math.round(arrivalRate * 100)}%`,
+        `arrivalRate: ${+(arrivalRate * 100).toFixed(1)}%`,
         `target: ${targetPassengers}`,
         `speed: ${tps} TPS`,
         `running: ${isRunning}`,
@@ -1234,29 +1331,35 @@ function refreshSimpleCopy() {
     if (lede) {
         if (lede.dataset.adv == null) lede.dataset.adv = lede.textContent;
         lede.textContent = isSimpleMode()
-            ? `A ${floors}-floor apartment building with ${elevatorCount} elevator${elevatorCount === 1 ? '' : 's'}. ` +
-              'Pick a time of day and where free elevators should wait, then press Start.'
+            ? `A ${floors}-floor ${BUILDING_TYPES[buildingType()].name} with ${elevatorCount} elevator${elevatorCount === 1 ? '' : 's'}. ` +
+              'Pick a building, a time of day and where free elevators should wait, then press Start.'
             : lede.dataset.adv;
     }
 
     const desc = document.getElementById('strategy-desc');
     if (desc) desc.textContent = STRATEGY_SIMPLE_DESC[parkingStrategy] || '';
 
-    const a = SIMPLE_ANSWERS[peakMode] || SIMPLE_ANSWERS.evening;
-    const pct = Math.round((1 - a.bestWait / a.stayWait) * 100);
+    const a = SIMPLE_ANSWERS[peakMode] || SIMPLE_ANSWERS.morning;
+    const [rule, lobby] = BUILDING_TYPES[buildingType()].day;
+    const pct = Math.round((1 - a.cover / a.lobby) * 100);
     const set = (id, text) => {
         const el = document.getElementById(id);
         if (el) el.textContent = text;
     };
     set('answer-kicker', a.kicker);
-    set('answer-headline', `${STRATEGY_ANSWER_PHRASE[a.best]} cuts the average wait by ${pct}%.`);
+    set('answer-headline', pct > 0
+        ? `One at the lobby, one in the middle: ${pct}% less waiting than with both at the lobby.`
+        : `The exception: while people arrive for work, both at the lobby is better by ${(a.cover - a.lobby).toFixed(1)} s.`);
     set(
         'answer-detail',
-        `${a.bestWait.toFixed(1)} s vs ${a.stayWait.toFixed(1)} s when they stay where they stopped, ` +
-        'averaged over 100 simulated runs in a 20-floor building with 4 elevators.'
+        `${pct > 0 ? '' : 'One at the lobby and one in the middle: '}${a.cover.toFixed(1)} s on average, against ${a.lobby.toFixed(1)} s with both at the lobby and ` +
+        `${a.stay.toFixed(1)} s if they stay where they stopped. ` +
+        `Over the whole day it is ${rule.toFixed(1)} s against ${lobby.toFixed(1)} s. ` +
+        '100 simulated days, 10 floors, 2 elevators.'
     );
     const tryBtn = document.getElementById('btn-answer-try');
-    if (tryBtn) tryBtn.dataset.strategy = a.best;
+    if (tryBtn) tryBtn.dataset.strategy = 'cover';
+    set('traffic-note', BUILDING_TYPES[buildingType()].note);
 }
 
 function applyUiMode(mode, { persist = true } = {}) {
@@ -1268,9 +1371,9 @@ function applyUiMode(mode, { persist = true } = {}) {
     const btn = document.getElementById('btn-mode');
     if (btn) btn.setAttribute('aria-pressed', uiMode === 'advanced' ? 'true' : 'false');
 
-    // Simple view only offers three times of day; snap other regimes to the matching one.
+    // Simple view only offers the presets of each building; snap other regimes to the matching one.
     if (isSimpleMode() && !SIMPLE_PRESETS.includes(detectRegimePreset())) {
-        applyRegimePreset(SIMPLE_PRESETS.includes(peakMode) ? peakMode : 'evening');
+        applyRegimePreset(SIMPLE_PRESETS.includes(peakMode) ? peakMode : 'morning');
     }
 
     applyModeText();
@@ -1361,7 +1464,7 @@ function formatCompareSettings() {
         `${floors}F`,
         `${elevatorCount} cars`,
         `cap ${capacity}`,
-        `arrival ${Math.round(arrivalRate * 100)}%`,
+        `arrival ${+(arrivalRate * 100).toFixed(1)}%`,
         `target ${targetPassengers}`,
         `${scenario.length} trips`,
     ].join(' · ');
@@ -1483,7 +1586,7 @@ function batchSettingsLine(n, baseSeed) {
         `${floors}F`,
         `${elevatorCount} cars`,
         `cap ${capacity}`,
-        `arrival ${Math.round(arrivalRate * 100)}%`,
+        `arrival ${+(arrivalRate * 100).toFixed(1)}%`,
         `target ${targetPassengers}`,
     ].join(' · ');
 }
@@ -1501,7 +1604,7 @@ function renderBatchSettings(n, baseSeed, regimeInfo) {
         `${floors}F`,
         `${elevatorCount} cars`,
         `cap ${capacity}`,
-        `arrival ${Math.round(arrivalRate * 100)}%`,
+        `arrival ${+(arrivalRate * 100).toFixed(1)}%`,
         `target ${targetPassengers}`,
     ];
     const parts = chips.map(c => `<span class="chip">${c}</span>`);
@@ -1779,7 +1882,7 @@ async function runBatchCompare() {
                 floors,
                 elevators: elevatorCount,
                 capacity,
-                arrival: Math.round(arrivalRate * 100),
+                arrival: +(arrivalRate * 100).toFixed(1),
                 target: targetPassengers,
                 trips: scenario.length,
             };
@@ -2009,6 +2112,10 @@ document.getElementById('peak-select').addEventListener('change', () => {
     peakMode = document.getElementById('peak-select').value;
 });
 
+document.querySelectorAll('.building-type').forEach(btn => {
+    btn.addEventListener('click', () => applyRegimePreset(BUILDING_TYPES[btn.dataset.type].presets[0]));
+});
+
 document.getElementById('seed-input').addEventListener('change', () => {
     scenarioSeed = Number(document.getElementById('seed-input').value) || 1;
     resetSimulation({ newScenario: true });
@@ -2052,7 +2159,7 @@ try {
     document.documentElement.classList.add('embed');
 }
 
-/** Headless API for CLI benchmarks (linkedom / Node). */
+/** Headless API for CLI benchmarks (Node, see tools/sim-loader.mjs). */
 globalThis.ElevatorSim = {
     STRATEGIES,
     STRATEGY_LABELS,
@@ -2075,7 +2182,7 @@ globalThis.ElevatorSim = {
         if (opts.arrivalRate != null) {
             arrivalRate = opts.arrivalRate;
             const el = document.getElementById('arrival-range');
-            if (el) el.value = String(Math.round(arrivalRate * 100));
+            if (el) el.value = String(+(arrivalRate * 100).toFixed(1));
         }
         if (opts.interfloorRate != null) {
             interfloorRate = opts.interfloorRate;
@@ -2114,6 +2221,22 @@ globalThis.ElevatorSim = {
         }
         scenarioKey = '';
     },
+    STEP_SECONDS,
+    /** Where the cars are now, and whether each is free. For experiments that call this from `plan`. */
+    cars() {
+        return elevators.map(e => ({ floor: e.floor, free: !hasWork(e) && (e.state === 'IDLE' || e.state === 'PARKING') }));
+    },
+    /** Run one strategy on a given list of trips ({ tick, origin, dest }), e.g. a whole weekday. */
+    runScenario({ strategy, trips, plan = null }) {
+        stopSim();
+        scenario = trips;
+        targetPassengers = trips.length;
+        dayPlan = plan;
+        const m = runHeadless(strategy);
+        dayPlan = null;
+        scenarioKey = '';
+        return { ...m, riders: alighted.map(p => ({ origin: p.origin, arriveTick: p.arriveTick, wait: p.boardTick - p.arriveTick })) };
+    },
     runBatchSync({ n = 100, baseSeed = 42 } = {}) {
         stopSim();
         const rows = [];
@@ -2132,7 +2255,7 @@ globalThis.ElevatorSim = {
                 floors,
                 elevators: elevatorCount,
                 capacity,
-                arrival: Math.round(arrivalRate * 100),
+                arrival: +(arrivalRate * 100).toFixed(1),
                 target: targetPassengers,
                 trips: scenario.length,
             };
